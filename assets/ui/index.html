@@ -925,7 +925,7 @@ html[dir="rtl"] .switch.on:active .knob{transform:translateX(-16px) scale(.9)}
         </div>
         <footer class="side-foot">
           <span id="version">v0.1.0</span>
-          <span>Rust · WebView2</span>
+          <span>Rust · WebView</span>
         </footer>
       </aside>
 
@@ -1058,7 +1058,7 @@ html[dir="rtl"] .switch.on:active .knob{transform:translateX(-16px) scale(.9)}
         <span data-i18n="settings.tab.interface">Interface</span>
       </button>
       <div class="grow"></div>
-      <div class="settings-about-mini">RustonTun · WebView2</div>
+      <div class="settings-about-mini">RustonTun · WebView</div>
     </aside>
 
     <div class="settings-main" id="settingsMain">
@@ -1068,7 +1068,7 @@ html[dir="rtl"] .switch.on:active .knob{transform:translateX(-16px) scale(.9)}
           <div class="set-row">
             <div class="set-text">
               <div class="set-label" data-i18n="info.sys_proxy">System proxy</div>
-              <div class="set-desc" data-i18n="settings.sys_proxy.desc">Use the Windows system proxy while connected</div>
+              <div class="set-desc" data-i18n="settings.sys_proxy.desc">Use the system proxy while connected</div>
             </div>
             <button class="switch" id="setSysProxy" type="button" role="switch" aria-checked="false" aria-label="System proxy"><span class="knob"></span></button>
           </div>
@@ -1134,7 +1134,7 @@ html[dir="rtl"] .switch.on:active .knob{transform:translateX(-16px) scale(.9)}
           </div>
           <div class="set-field">
             <div class="set-label" data-i18n="settings.bypass_extra">Extra system-proxy bypass</div>
-            <div class="set-desc" data-i18n="settings.bypass_extra.desc">Hosts that bypass the Windows system proxy (comma-separated)</div>
+            <div class="set-desc" data-i18n="settings.bypass_extra.desc">Hosts that bypass the system proxy (comma-separated)</div>
             <input class="set-input" id="setBypassExtra" type="text" autocomplete="off" spellcheck="false" data-i18n-placeholder="settings.bypass_extra.placeholder" placeholder="localhost, 192.168.*, *.local">
           </div>
         </div>
@@ -1223,10 +1223,10 @@ html[dir="rtl"] .switch.on:active .knob{transform:translateX(-16px) scale(.9)}
           <div class="set-label" data-i18n="settings.system">System</div>
           <div class="set-row">
             <div class="set-text">
-              <div class="set-label" data-i18n="settings.autostart">Start with Windows</div>
+              <div class="set-label" data-i18n="settings.autostart">Start at login</div>
               <div class="set-desc" data-i18n="settings.autostart.desc">Launch RustonTun automatically when you sign in</div>
             </div>
-            <button class="switch" id="setAutostart" type="button" role="switch" aria-checked="false" aria-label="Start with Windows"><span class="knob"></span></button>
+            <button class="switch" id="setAutostart" type="button" role="switch" aria-checked="false" aria-label="Start at login"><span class="knob"></span></button>
           </div>
         </div>
         <div class="set-group">
@@ -1246,7 +1246,7 @@ html[dir="rtl"] .switch.on:active .knob{transform:translateX(-16px) scale(.9)}
             <span class="about-info">
               <b>RustonTun</b>
               <span id="aboutVersion">Version 0.1.0</span>
-              <span data-i18n="settings.about.desc">Pure Rust core · WebView2 UI · RustonOS style</span>
+              <span data-i18n="settings.about.desc">Pure Rust core · WebView UI · RustonOS style</span>
             </span>
           </div>
         </div>
@@ -1950,7 +1950,7 @@ html[dir="rtl"] .switch.on:active .knob{transform:translateX(-16px) scale(.9)}
     if (sw.disabled !== !supported) sw.disabled = !supported;
     let noteText = t('sys.on_connect');
     let noteCls = 'sys-note';
-    if (!supported) noteText = t('sys.only_windows');
+    if (!supported) noteText = t('sys.manual');
     else if (!pref) noteText = t('sys.off');
     else if (s.connected && s.system_proxy_active) { noteText = t('sys.active'); noteCls = 'sys-note on'; }
     else if (s.connected) { noteText = t('sys.inactive'); noteCls = 'sys-note warn'; }

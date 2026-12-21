@@ -1,0 +1,55 @@
+name: build
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  build:
+    name: ${{ matrix.name }}
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: windows-latest
+            name: windows-x64
+          - os: ubuntu-latest
+            name: linux-x64
+          - os: macos-latest
+            name: macos
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - name: Linux dependencies
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libgtk-3-dev libwebkit2gtk-4.1-dev
+      - name: Test
+        run: cargo test --all-targets
+      - name: Build release binaries
+        run: cargo build --release --bins
+      - name: Package (Windows)
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force out | Out-Null
+          Copy-Item target/release/RustonTun.exe,target/release/rtun.exe,target/release/rtund.exe,README.md,README.ru.md,LICENSE,config.example.toml,rtund.example.toml out/
+          Compress-Archive -Path out/* -DestinationPath "rustontun-${{ matrix.name }}.zip"
+      - name: Package (Unix)
+        if: runner.os != 'Windows'
+        shell: bash
+        run: |
+          mkdir -p out
+          cp target/release/RustonTun target/release/rtun target/release/rtund README.md README.ru.md LICENSE config.example.toml rtund.example.toml out/
+          chmod +x out/RustonTun out/rtun out/rtund
+          tar -czf "rustontun-${{ matrix.name }}.tar.gz" -C out .
+      - uses: actions/upload-artifact@v4
+        with:
+          name: rustontun-${{ matrix.name }}
+          path: |
+            rustontun-*.zip
+            rustontun-*.tar.gz

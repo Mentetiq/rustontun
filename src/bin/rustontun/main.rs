@@ -1,10 +1,9 @@
-#![windows_subsystem = "windows"]
+#![cfg_attr(target_os = "windows", windows_subsystem = "windows")]
 
 mod backend;
 mod flags;
 
 use backend::{Backend, UserEvent};
-use std::path::PathBuf;
 use std::sync::Arc;
 use std::time::Duration;
 use tao::dpi::LogicalSize;
@@ -47,19 +46,12 @@ fn install_panic_log() {
     }));
 }
 
-fn webview_data_dir() -> PathBuf {
-    if let Ok(local) = std::env::var("LOCALAPPDATA") {
-        if !local.trim().is_empty() {
-            return PathBuf::from(local).join("RustonTun").join("WebView2");
-        }
-    }
-    backend::data_dir().join("WebView2")
-}
-
 /// Refuse to start a second copy: two instances would fight over the system
-/// proxy settings and the proxy port.
+/// proxy settings and the proxy port. Windows uses a named mutex; Unix uses a
+/// listening socket in the data directory (stale sockets after a crash are
+/// detected and replaced).
 #[cfg(windows)]
-fn ensure_single_instance() {
+fn ensure_single_instance_impl() {
     #[link(name = "kernel32")]
     extern "system" {
         fn CreateMutexW(
@@ -106,8 +98,44 @@ fn ensure_single_instance() {
     }
 }
 
-#[cfg(not(windows))]
-fn ensure_single_instance() {}
+#[cfg(unix)]
+struct InstanceGuard {
+    _listener: std::os::unix::net::UnixListener,
+    path: std::path::PathBuf,
+}
+
+#[cfg(unix)]
+impl Drop for InstanceGuard {
+    fn drop(&mut self) {
+        let _ = std::fs::remove_file(&self.path);
+    }
+}
+
+#[cfg(unix)]
+fn ensure_single_instance() -> InstanceGuard {
+    use std::os::unix::net::{UnixListener, UnixStream};
+    let dir = backend::data_dir();
+    let _ = std::fs::create_dir_all(&dir);
+    let path = dir.join("instance.sock");
+    if path.exists() {
+        if UnixStream::connect(&path).is_ok() {
+            eprintln!("RustonTun is already running. Switch to the open app window.");
+            std::process::exit(0);
+        }
+        // Stale socket from a previous crash.
+        let _ = std::fs::remove_file(&path);
+    }
+    match UnixListener::bind(&path) {
+        Ok(listener) => InstanceGuard {
+            _listener: listener,
+            path,
+        },
+        Err(e) => {
+            eprintln!("RustonTun: cannot create the single-instance socket: {e}");
+            std::process::exit(1);
+        }
+    }
+}
 
 #[cfg(windows)]
 fn apply_dark_titlebar(window: &tao::window::Window) {
@@ -135,8 +163,17 @@ fn apply_dark_titlebar(window: &tao::window::Window) {
     }
 }
 
+#[cfg(windows)]
+struct InstanceGuard;
+
+#[cfg(windows)]
+fn ensure_single_instance() -> InstanceGuard {
+    ensure_single_instance_impl();
+    InstanceGuard
+}
+
 fn main() -> wry::Result<()> {
-    ensure_single_instance();
+    let _instance_guard = ensure_single_instance();
     rustonos_tunnel::tls::install_crypto_provider();
     install_panic_log();
 
@@ -149,6 +186,7 @@ fn main() -> wry::Result<()> {
         .with_inner_size(LogicalSize::new(1140.0, 760.0))
         .with_min_inner_size(LogicalSize::new(1020.0, 700.0))
         .with_window_icon(load_icon())
+        .with_theme(Some(tao::window::Theme::Dark))
         .build(&event_loop)
         .expect("failed to create the application window");
     #[cfg(windows)]
@@ -158,7 +196,7 @@ fn main() -> wry::Result<()> {
     let html = build_html();
 
     let ipc_backend: Arc<Backend> = backend.clone();
-    let data_dir = webview_data_dir();
+    let data_dir = backend::webview_data_dir();
     let _ = std::fs::create_dir_all(&data_dir);
     let mut web_context = WebContext::new(Some(data_dir));
     let webview = WebViewBuilder::new_with_web_context(&mut web_context)

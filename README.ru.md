@@ -12,14 +12,14 @@
 
 <p align="center">
   <a href="https://github.com/Mentetiq/rustontun/releases/latest"><img src="https://img.shields.io/badge/release-v0.1.0-252335?style=for-the-badge&logo=github&logoColor=FFA476" alt="Последний релиз" /></a>
-  <img src="https://img.shields.io/badge/Windows-x64-252335?style=for-the-badge&logo=windows&logoColor=72D9FF" alt="Windows x64" />
+  <img src="https://img.shields.io/badge/platform-Windows_%7C_Linux_%7C_macOS-252335?style=for-the-badge&logo=linux&logoColor=72D9FF" alt="Windows, Linux, macOS" />
   <img src="https://img.shields.io/badge/Rust-1.85+-252335?style=for-the-badge&logo=rust&logoColor=FFA476" alt="Rust 1.85+" />
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-252335?style=for-the-badge&logo=opensourceinitiative&logoColor=D7A1FF" alt="Лицензия MIT" /></a>
 </p>
 
 ## { О проекте }
 
-**RustonTun** — VPN/proxy-клиент и сервер на чистом Rust для Windows от [Mentetiq](https://github.com/Mentetiq): один портативный `RustonTun.exe` с собственным ядром туннелей (без бинарников Xray/sing-box и runtime-папок) и стеклянным интерфейсом на WebView2 в тёплом стиле RustonOS.
+**RustonTun** — VPN/proxy-клиент и сервер на чистом Rust для Windows, Linux и macOS от [Mentetiq](https://github.com/Mentetiq): один нативный бинарник с собственным ядром туннелей (без бинарников Xray/sing-box и runtime-папок) и стеклянным интерфейсом на системном webview в тёплом стиле RustonOS.
 
 - **Один файл для запуска** — вставил подписку или ссылку, выбрал сервер, нажал большую кнопку питания.
 - **Подписки Happ / Remnawave работают из коробки** — Xray JSON с HWID-заголовками (`x-hwid`, данные устройства, совместимый user agent) и стабильным `device_id` на установку, плюс классические base64- и plain-списки ссылок.
@@ -47,8 +47,8 @@
 | **Маршрутизация** | Режимы `Rules` / `Global` / `Direct` на лету; свои правила `DOMAIN`, `DOMAIN-SUFFIX`, `DOMAIN-KEYWORD`, `IP-CIDR`, `DST-PORT`, `MATCH` с действиями `DIRECT`, `PROXY`, `BLOCK`; новые правила идут первыми; localhost и приватные IP идут напрямую (можно отключить). |
 | **Обход DPI** | Фрагментация TLS ClientHello для прямых `CONNECT` с настраиваемой задержкой (1–250 мс), REALITY + Vision для самого туннеля, дополнительный список обхода WinINET. |
 | **Сеть** | Сквозной замер задержки (реальный HTTP-ответ через сервер) с повтором; автовыбор самого быстрого рабочего сервера; автоподключение при запуске; автопинг каждые 30 с / 1 / 2 / 5 мин; гонка адресов при нескольких A-записях с запоминанием удачного IP. |
-| **Windows** | Системный прокси (WinINET) с бэкапом и восстановлением, управляется в процессе через `advapi32`/`wininet` — без `reg.exe`, PowerShell и дочерних процессов; автозапуск через `HKCU\...\Run`; локальный смешанный SOCKS5 + HTTP прокси (по умолчанию `127.0.0.1:1080`, опционально прослушивание LAN). |
-| **Интерфейс** | Один `RustonTun.exe`, встроенные HTML/CSS/JS в WebView2; плоское окно, 18 языков, RTL для арабского и персидского, перетаскиваемая боковая панель (влево/вправо), доступные с клавиатуры модалки и уведомления. |
+| **Интеграция с ОС** | Системный прокси с бэкапом и восстановлением: реестр WinINET в Windows (в процессе через `advapi32`/`wininet`, без `reg.exe`, PowerShell и дочерних процессов), `networksetup` в macOS, GNOME `gsettings` в Linux (в остальных DE — подсказка настроить прокси вручную). Автозапуск при входе: `HKCU\...\Run` в Windows, LaunchAgent plist в macOS, XDG autostart `.desktop` в Linux. Локальный смешанный SOCKS5 + HTTP прокси (по умолчанию `127.0.0.1:1080`, опционально прослушивание LAN). |
+| **Интерфейс** | Один нативный бинарник со встроенными HTML/CSS/JS, отрисовка системным webview (WebView2 в Windows, WKWebView в macOS, WebKitGTK в Linux); плоское окно, 18 языков, RTL для арабского и персидского, перетаскиваемая боковая панель (влево/вправо), доступные с клавиатуры модалки и уведомления. |
 | **Дополнительно** | `rtun.exe` — консольный клиент и локальная веб-панель/REST API; `rtund.exe` — отдельный сервер (VLESS, Trojan, Shadowsocks). |
 
 ## { Поддержка протоколов }
@@ -78,26 +78,42 @@
 | **Подключение** | Системный прокси · Автоподключение при запуске · Автопинг серверов и интервал (30 с / 1 / 2 / 5 мин) · Автообновление подписок (выкл / 1 / 3 / 6 / 12 / 24 ч) · Автовыбор · Порт локального прокси (1024–65535, со следующего запуска) · Разрешить подключения из LAN (`0.0.0.0`, со следующего запуска) · Доп. обход системного прокси |
 | **Маршрутизация и правила** | `Rules` / `Global` / `Direct` · Обход локальных сетей · Список своих правил с проверкой парсером, добавление и удаление |
 | **Обходы и DPI** | Фрагментация TLS · Задержка фрагментации 1–250 мс · TUN, раздельное туннелирование приложений и Fake DNS помечены как недоступные |
-| **Интерфейс** | 18 языков · Запускать при входе в Windows · О приложении/версия · Сбросить настройки (подписки, ссылки и серверы сохраняются) |
+| **Интерфейс** | 18 языков · Запускать при входе в систему · О приложении/версия · Сбросить настройки (подписки, ссылки и серверы сохраняются) |
 
 ## { Скачать }
 
 Актуальная сборка — в **[Releases](https://github.com/Mentetiq/rustontun/releases/latest)**:
 
-- **`RustonTun.exe`** — портативный GUI-клиент для Windows (~8 МБ, один файл).
-- **`rustontun-0.1.0-windows-x64.zip`** — `RustonTun.exe`, `rtun.exe`, `rtund.exe`, этот README и примеры конфигов.
+- **Windows x64:** **`RustonTun.exe`** — портативный GUI-клиент (~8 МБ, один файл) и **`rustontun-0.1.0-windows-x64.zip`** (`RustonTun.exe`, `rtun.exe`, `rtund.exe`, README и примеры конфигов).
+- **Linux / macOS:** сборка из исходников через Cargo — тот же код собирается в один нативный бинарник (см. **Сборка** ниже).
 
-Требования: Windows 10/11 x64 и WebView2 Runtime (уже есть в Windows 11 и актуальной Windows 10). Данные приложения лежат в `%APPDATA%\RustonTun` (`cache.json`, `prefs.json`, `device_id`, `system_proxy_backup.json`), профиль WebView2 — в `%LOCALAPPDATA%\RustonTun\WebView2`. Рядом с exe ничего не создаётся.
+| Платформа | Что нужно для запуска | Данные приложения | Профиль WebView |
+| :--- | :--- | :--- | :--- |
+| Windows 10/11 x64 | WebView2 Runtime (есть в Windows 11 и актуальной Windows 10) | `%APPDATA%\RustonTun` | `%LOCALAPPDATA%\RustonTun\WebView2` |
+| macOS 11+ | встроенный WKWebView | `~/Library/Application Support/RustonTun` | `~/Library/Caches/RustonTun/WebView` |
+| Linux (X11/Wayland) | GTK 3 + WebKitGTK 4.1 | `$XDG_CONFIG_HOME/RustonTun` или `~/.config/RustonTun` | `$XDG_CACHE_HOME/RustonTun/WebView` или `~/.cache/RustonTun/WebView` |
+
+На всех платформах в папке данных лежат одни и те же файлы (`cache.json`, `prefs.json`, `device_id`, `system_proxy_backup.json`). Рядом с исполняемым файлом ничего не создаётся.
 
 ## { Сборка }
 
 ```powershell
+# Windows
 cargo build --release --bin RustonTun
 cargo test --all-targets
 cargo clippy --all-targets --all-features -- -D warnings
 
 python scripts\gen-i18n.py        # assets/ui/i18n/*.json -> assets/ui/i18n.json
 python scripts\gen-ui-assets.py   # fonts.css / flags.css (нужен Pillow)
+```
+
+```bash
+# Debian / Ubuntu: пакеты разработки WebKitGTK + GTK, затем сборка
+sudo apt install build-essential pkg-config libgtk-3-dev libwebkit2gtk-4.1-dev
+cargo build --release --bin RustonTun        # -> target/release/RustonTun
+
+# macOS (Xcode command line tools + Rust toolchain)
+cargo build --release --bin RustonTun        # -> target/release/RustonTun
 ```
 
 Интерфейс — это `assets/ui/index.html`; `main.rs` вшивает HTML, шрифты, флаги и переводы через `include_str!`. После правки `scripts/banner.html` отрендерьте его 1200×380 с масштабом 2× в `assets/banner.png`.
@@ -123,13 +139,13 @@ src/
   model.rs        протоколы, транспорты, безопасность, ServerConfig
   link.rs         разбор ссылок vless/trojan/ss/vmess/hysteria2 и Xray JSON-подписок
   config.rs       TOML-конфиги клиента/сервера, user agent, HWID/данные устройства
-  autostart.rs    автозапуск с Windows через HKCU Run (advapi32, без reg.exe)
+  autostart.rs    автозапуск при входе: HKCU Run (Windows), LaunchAgent (macOS), XDG .desktop (Linux)
   net.rs          адресация в стиле SOCKS, диал с гонкой адресов, релей
   route.rs        правила и режимы маршрутизации
   state.rs        серверы, подписки, выбор, трафик, пинг
   fetch.rs        HTTP-клиент подписок (HWID-заголовки), проверка внешнего IP
   tls.rs          клиентский/серверный TLS на rustls + ring
-  system_proxy.rs системный прокси WinINET с бэкапом и восстановлением
+  system_proxy.rs системный прокси с бэкапом/восстановлением: WinINET (Windows), networksetup (macOS), gsettings (Linux)
   inbound/        локальный SOCKS5 + HTTP прокси, фрагментация TLS ClientHello
   proxy/          VLESS, Vision, REALITY, Trojan, Shadowsocks, Hysteria2, WebSocket
   server.rs       входящие rtund

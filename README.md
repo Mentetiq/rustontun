@@ -12,14 +12,14 @@
 
 <p align="center">
   <a href="https://github.com/Mentetiq/rustontun/releases/latest"><img src="https://img.shields.io/badge/release-v0.1.0-252335?style=for-the-badge&logo=github&logoColor=FFA476" alt="Latest release" /></a>
-  <img src="https://img.shields.io/badge/Windows-x64-252335?style=for-the-badge&logo=windows&logoColor=72D9FF" alt="Windows x64" />
+  <img src="https://img.shields.io/badge/platform-Windows_%7C_Linux_%7C_macOS-252335?style=for-the-badge&logo=linux&logoColor=72D9FF" alt="Windows, Linux, macOS" />
   <img src="https://img.shields.io/badge/Rust-1.85+-252335?style=for-the-badge&logo=rust&logoColor=FFA476" alt="Rust 1.85+" />
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-252335?style=for-the-badge&logo=opensourceinitiative&logoColor=D7A1FF" alt="MIT License" /></a>
 </p>
 
 ## { About }
 
-**RustonTun** is a pure-Rust VPN/proxy client and server for Windows from [Mentetiq](https://github.com/Mentetiq): one portable `RustonTun.exe` with its own tunnel core (no Xray/sing-box binaries, no runtime folders) and a glassy WebView2 interface in the warm RustonOS style.
+**RustonTun** is a pure-Rust VPN/proxy client and server for Windows, Linux and macOS from [Mentetiq](https://github.com/Mentetiq): a single native binary with its own tunnel core (no Xray/sing-box binaries, no runtime folders) and a glassy webview interface in the warm RustonOS style.
 
 - **One file to run** — paste a subscription or a share link, pick a server, press the big power button.
 - **Happ / Remnawave subscriptions just work** — Xray JSON payloads with HWID headers (`x-hwid`, device info, compatible user agent) and a stable per-install `device_id`, plus the classic base64 and plain link lists.
@@ -47,8 +47,8 @@
 | **Routing** | `Rules` / `Global` / `Direct` switched live; custom rules `DOMAIN`, `DOMAIN-SUFFIX`, `DOMAIN-KEYWORD`, `IP-CIDR`, `DST-PORT`, `MATCH` with `DIRECT`, `PROXY`, `BLOCK`; new rules go first; localhost/private IPs bypass the tunnel (toggleable). |
 | **DPI bypass** | TLS ClientHello fragmentation for direct `CONNECT` with configurable delay (1–250 ms), REALITY + Vision for the tunnel itself, extra WinINET bypass list. |
 | **Connectivity** | End-to-end latency probe (real HTTP answer through the server) with one retry; auto-select the lowest working ping; auto-connect on launch; auto-ping every 30 s / 1 / 2 / 5 min; address racing across multi-A domains with the winning IP remembered. |
-| **Windows** | System proxy (WinINET) with backup and restore, managed in-process through `advapi32`/`wininet` — no `reg.exe`, PowerShell or child processes; start with Windows via `HKCU\...\Run`; local mixed SOCKS5 + HTTP proxy (default `127.0.0.1:1080`, optional LAN listening). |
-| **Interface** | Single `RustonTun.exe`, embedded HTML/CSS/JS rendered by WebView2; flat shell, 18 languages, RTL for Arabic and Persian, draggable sidebar (left/right), keyboard-accessible modals and toasts. |
+| **Desktop integration** | System proxy with backup and restore: WinINET registry on Windows (in-process via `advapi32`/`wininet`, no `reg.exe`, PowerShell or child processes), `networksetup` on macOS, GNOME `gsettings` on Linux (manual-proxy hint on other desktops). Start at login: `HKCU\...\Run` on Windows, LaunchAgent plist on macOS, XDG autostart `.desktop` on Linux. Local mixed SOCKS5 + HTTP proxy (default `127.0.0.1:1080`, optional LAN listening). |
+| **Interface** | Single native binary with embedded HTML/CSS/JS rendered by the system webview (WebView2 on Windows, WKWebView on macOS, WebKitGTK on Linux); flat shell, 18 languages, RTL for Arabic and Persian, draggable sidebar (left/right), keyboard-accessible modals and toasts. |
 | **Extras** | `rtun.exe` — CLI client and local web dashboard/REST API; `rtund.exe` — standalone server (VLESS, Trojan, Shadowsocks inbounds). |
 
 ## { Protocol support }
@@ -78,26 +78,42 @@ Everything below is real and wired to the core; options that are not implemented
 | **Connection** | System proxy · Auto-connect on launch · Auto-ping servers and interval (30 s / 1 / 2 / 5 min) · Auto-refresh subscriptions (off / 1 / 3 / 6 / 12 / 24 h) · Auto-select · Local proxy port (1024–65535, next launch) · Allow LAN connections (`0.0.0.0`, next launch) · Extra system-proxy bypass |
 | **Routing & rules** | `Rules` / `Global` / `Direct` · Bypass local networks · Custom rules list with parser validation, add/remove |
 | **Bypass & DPI** | TLS fragmentation · Fragment delay 1–250 ms · TUN, per-app split tunnelling and Fake DNS are marked as unavailable |
-| **Interface** | 18 languages · Start with Windows · About/version · Reset settings (keeps subscriptions, links and servers) |
+| **Interface** | 18 languages · Start at login · About/version · Reset settings (keeps subscriptions, links and servers) |
 
 ## { Download }
 
 Grab the latest build from **[Releases](https://github.com/Mentetiq/rustontun/releases/latest)**:
 
-- **`RustonTun.exe`** — portable Windows GUI client (~8 MB, one file).
-- **`rustontun-0.1.0-windows-x64.zip`** — `RustonTun.exe`, `rtun.exe`, `rtund.exe`, this README and example configs.
+- **Windows x64:** **`RustonTun.exe`** — portable GUI client (~8 MB, one file) and **`rustontun-0.1.0-windows-x64.zip`** (`RustonTun.exe`, `rtun.exe`, `rtund.exe`, READMEs and example configs).
+- **Linux / macOS:** build from source with Cargo — the same codebase compiles to a single native binary (see **Build** below).
 
-Requirements: Windows 10/11 x64 and the WebView2 Runtime (already present on Windows 11 and current Windows 10). App data lives in `%APPDATA%\RustonTun` (`cache.json`, `prefs.json`, `device_id`, `system_proxy_backup.json`); the WebView2 profile lives in `%LOCALAPPDATA%\RustonTun\WebView2`. Nothing is written next to the executable.
+| Platform | Runtime requirement | App data | WebView profile |
+| :--- | :--- | :--- | :--- |
+| Windows 10/11 x64 | WebView2 Runtime (ships with Windows 11 / current Windows 10) | `%APPDATA%\RustonTun` | `%LOCALAPPDATA%\RustonTun\WebView2` |
+| macOS 11+ | built-in WKWebView | `~/Library/Application Support/RustonTun` | `~/Library/Caches/RustonTun/WebView` |
+| Linux (X11/Wayland) | GTK 3 + WebKitGTK 4.1 | `$XDG_CONFIG_HOME/RustonTun` or `~/.config/RustonTun` | `$XDG_CACHE_HOME/RustonTun/WebView` or `~/.cache/RustonTun/WebView` |
+
+On every platform the same files live in the app data folder (`cache.json`, `prefs.json`, `device_id`, `system_proxy_backup.json`). Nothing is written next to the executable.
 
 ## { Build }
 
 ```powershell
+# Windows
 cargo build --release --bin RustonTun
 cargo test --all-targets
 cargo clippy --all-targets --all-features -- -D warnings
 
 python scripts\gen-i18n.py        # assets/ui/i18n/*.json -> assets/ui/i18n.json
 python scripts\gen-ui-assets.py   # fonts.css / flags.css (needs Pillow)
+```
+
+```bash
+# Debian / Ubuntu: WebKitGTK + GTK development packages, then build
+sudo apt install build-essential pkg-config libgtk-3-dev libwebkit2gtk-4.1-dev
+cargo build --release --bin RustonTun        # -> target/release/RustonTun
+
+# macOS (Xcode command line tools + Rust toolchain)
+cargo build --release --bin RustonTun        # -> target/release/RustonTun
 ```
 
 The interface is `assets/ui/index.html`; `main.rs` embeds HTML, fonts, flags and translations with `include_str!`. After editing `scripts/banner.html`, render it at 1200×380 with a 2× device scale into `assets/banner.png`.
@@ -123,13 +139,13 @@ src/
   model.rs        protocols, transports, security layers, ServerConfig
   link.rs         vless/trojan/ss/vmess/hysteria2 links, Xray JSON subscriptions
   config.rs       TOML client/server config, user agent, HWID/device fields
-  autostart.rs    Windows autostart via HKCU Run (advapi32, no reg.exe)
+  autostart.rs    autostart at login: HKCU Run (Windows), LaunchAgent (macOS), XDG .desktop (Linux)
   net.rs          SOCKS-style addressing, dialing with address racing, relay
   route.rs        routing rules and modes
   state.rs        servers, subscriptions, selection, traffic, ping
   fetch.rs        subscription HTTP client (HWID headers), external IP check
   tls.rs          rustls + ring client/server TLS
-  system_proxy.rs WinINET system proxy with backup/restore
+  system_proxy.rs system proxy with backup/restore: WinINET (Windows), networksetup (macOS), gsettings (Linux)
   inbound/        local SOCKS5 + HTTP proxy, TLS ClientHello fragmentation
   proxy/          VLESS, Vision, REALITY, Trojan, Shadowsocks, Hysteria2, WebSocket
   server.rs       rtund inbounds

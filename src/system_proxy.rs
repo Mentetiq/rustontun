@@ -1,15 +1,19 @@
-//! Windows system proxy (WinINET) management with backup/restore of previous settings.
+//! System proxy management with backup/restore of previous settings.
 //!
-//! Everything is done in-process through `advapi32` (registry) and `wininet`
-//! (settings refresh): the GUI never spawns `reg.exe`, PowerShell, cmd or any
-//! other child process when the system proxy is toggled.
+//! - **Windows**: WinINET via `advapi32` (registry) and `wininet` (refresh) —
+//!   fully in-process, no `reg.exe` or child processes.
+//! - **macOS**: `networksetup` (web/secure/socks proxy on every active service).
+//! - **Linux**: GNOME `gsettings` (`org.gnome.system.proxy`); other desktops
+//!   fall back to the manual-proxy hint in the UI.
 
-use anyhow::{Context, Result};
+use anyhow::Result;
 use serde::{Deserialize, Serialize};
 use std::path::Path;
 
+#[cfg(windows)]
 const DEFAULT_BYPASS: &str = "localhost;127.*;10.*;172.16.*;172.17.*;172.18.*;172.19.*;172.20.*;172.21.*;172.22.*;172.23.*;172.24.*;172.25.*;172.26.*;172.27.*;172.28.*;172.29.*;172.30.*;172.31.*;192.168.*;<local>";
 
+#[cfg(windows)]
 #[derive(Debug, Default, Serialize, Deserialize)]
 struct ProxyBackup {
     enable: Option<u32>,
@@ -18,12 +22,19 @@ struct ProxyBackup {
 }
 
 pub fn is_supported() -> bool {
-    cfg!(windows)
+    if cfg!(windows) {
+        true
+    } else if cfg!(target_os = "macos") {
+        cli_proxy::macos_supported()
+    } else {
+        cli_proxy::linux_supported()
+    }
 }
 
 #[cfg(windows)]
 mod imp {
     use super::*;
+    use anyhow::Context;
     use core::ffi::c_void;
     use std::sync::Mutex;
 
@@ -296,7 +307,7 @@ mod imp {
     use super::*;
 
     pub fn enable(_backup_path: &Path, _proxy_server: &str, _bypass: Option<&str>) -> Result<()> {
-        anyhow::bail!("system proxy is supported on Windows only")
+        anyhow::bail!("system proxy backend is not available on this platform")
     }
 
     pub fn disable(_backup_path: &Path) -> Result<()> {
@@ -304,7 +315,492 @@ mod imp {
     }
 }
 
-pub use imp::{disable, enable};
+/// Enable the system proxy. Windows uses the WinINET registry (in-process);
+/// macOS uses `networksetup`, Linux uses GNOME `gsettings`.
+pub fn enable(backup_path: &Path, proxy_server: &str, bypass: Option<&str>) -> Result<()> {
+    if cfg!(windows) {
+        imp::enable(backup_path, proxy_server, bypass)
+    } else if cfg!(target_os = "macos") {
+        cli_proxy::enable_macos(backup_path, proxy_server, bypass)
+    } else {
+        cli_proxy::enable_linux(backup_path, proxy_server, bypass)
+    }
+}
+
+/// Restore the settings saved before `enable` (or turn the proxy off when no
+/// backup exists).
+pub fn disable(backup_path: &Path) -> Result<()> {
+    if cfg!(windows) {
+        imp::disable(backup_path)
+    } else if cfg!(target_os = "macos") {
+        cli_proxy::disable_macos(backup_path)
+    } else {
+        cli_proxy::disable_linux(backup_path)
+    }
+}
+
+/// Cross-platform command-line backends (macOS `networksetup`, Linux GNOME
+/// `gsettings`). The module is compiled on every platform so it stays
+/// type-checked and unit-tested, but it is only invoked on Unix systems.
+mod cli_proxy {
+    use super::*;
+    use anyhow::{anyhow, Context};
+    use std::process::Command;
+    use std::sync::{Mutex, OnceLock};
+
+    static CLI_PROXY_LOCK: Mutex<()> = Mutex::new(());
+    const NETWORKSETUP: &str = "/usr/sbin/networksetup";
+    const GSETTINGS_SCHEMA: &str = "org.gnome.system.proxy";
+
+    fn run(program: &str, args: &[&str]) -> Result<String> {
+        let out = Command::new(program)
+            .args(args)
+            .output()
+            .with_context(|| format!("failed to run {program}"))?;
+        if !out.status.success() {
+            let stderr = String::from_utf8_lossy(&out.stderr).trim().to_string();
+            let stdout = String::from_utf8_lossy(&out.stdout).trim().to_string();
+            let detail = if !stderr.is_empty() { stderr } else { stdout };
+            anyhow::bail!(
+                "{program} {} failed: {detail}",
+                args.first().copied().unwrap_or("")
+            );
+        }
+        Ok(String::from_utf8_lossy(&out.stdout).trim().to_string())
+    }
+
+    fn split_server(proxy_server: &str) -> Result<(String, u16)> {
+        let (host, port) = proxy_server
+            .rsplit_once(':')
+            .ok_or_else(|| anyhow!("invalid proxy address “{proxy_server}”"))?;
+        let port: u16 = port.parse().context("invalid proxy port")?;
+        Ok((host.trim_matches(['[', ']']).to_string(), port))
+    }
+
+    /// Split the optional extra bypass list into normalized entries.
+    fn bypass_entries(bypass: Option<&str>) -> Vec<String> {
+        bypass
+            .unwrap_or("")
+            .split([',', ';', ' ', '\t', '\n', '\r'])
+            .map(str::trim)
+            .filter(|s| !s.is_empty())
+            .map(String::from)
+            .collect()
+    }
+
+    fn gvariant_string_array(items: &[String]) -> String {
+        let quoted: Vec<String> = items
+            .iter()
+            .map(|s| format!("'{}'", s.replace('\\', "\\\\").replace('\'', "\\'")))
+            .collect();
+        format!("[{}]", quoted.join(", "))
+    }
+
+    // ------------------------------ Linux / GNOME ------------------------------
+
+    pub fn linux_supported() -> bool {
+        static SUPPORTED: OnceLock<bool> = OnceLock::new();
+        *SUPPORTED.get_or_init(|| {
+            Command::new("gsettings")
+                .arg("list-schemas")
+                .output()
+                .map(|out| {
+                    out.status.success()
+                        && String::from_utf8_lossy(&out.stdout)
+                            .lines()
+                            .any(|line| line.trim() == GSETTINGS_SCHEMA)
+                })
+                .unwrap_or(false)
+        })
+    }
+
+    const GSETTINGS_KEYS: &[(&str, &str)] = &[
+        (GSETTINGS_SCHEMA, "mode"),
+        ("org.gnome.system.proxy.http", "host"),
+        ("org.gnome.system.proxy.http", "port"),
+        ("org.gnome.system.proxy.https", "host"),
+        ("org.gnome.system.proxy.https", "port"),
+        ("org.gnome.system.proxy.socks", "host"),
+        ("org.gnome.system.proxy.socks", "port"),
+        (GSETTINGS_SCHEMA, "ignore-hosts"),
+    ];
+
+    #[derive(Debug, Default, Serialize, Deserialize)]
+    struct GsettingsBackup {
+        entries: Vec<(String, String, String)>,
+    }
+
+    fn gsettings_get(schema: &str, key: &str) -> Result<String> {
+        run("gsettings", &["get", schema, key])
+    }
+
+    fn gsettings_set(schema: &str, key: &str, value: &str) -> Result<()> {
+        run("gsettings", &["set", schema, key, value]).map(|_| ())
+    }
+
+    fn linux_ignore_hosts(bypass: Option<&str>) -> String {
+        let mut hosts = vec![
+            "localhost".to_string(),
+            "127.0.0.0/8".to_string(),
+            "10.0.0.0/8".to_string(),
+            "172.16.0.0/12".to_string(),
+            "192.168.0.0/16".to_string(),
+            "::1".to_string(),
+        ];
+        for entry in bypass_entries(bypass) {
+            if !hosts.iter().any(|h| h.eq_ignore_ascii_case(&entry)) {
+                hosts.push(entry);
+            }
+        }
+        gvariant_string_array(&hosts)
+    }
+
+    pub fn enable_linux(
+        backup_path: &Path,
+        proxy_server: &str,
+        bypass: Option<&str>,
+    ) -> Result<()> {
+        let _guard = CLI_PROXY_LOCK.lock().unwrap_or_else(|p| p.into_inner());
+        if !linux_supported() {
+            anyhow::bail!("GNOME proxy settings (gsettings) are not available");
+        }
+        let (host, port) = split_server(proxy_server)?;
+        if !backup_path.exists() {
+            let mut entries = Vec::new();
+            for (schema, key) in GSETTINGS_KEYS {
+                if let Ok(value) = gsettings_get(schema, key) {
+                    entries.push(((*schema).to_string(), (*key).to_string(), value));
+                }
+            }
+            if let Some(parent) = backup_path.parent() {
+                let _ = std::fs::create_dir_all(parent);
+            }
+            let json = serde_json::to_vec_pretty(&GsettingsBackup { entries })?;
+            std::fs::write(backup_path, json)
+                .with_context(|| format!("failed to save backup {}", backup_path.display()))?;
+        }
+        let port_s = port.to_string();
+        for schema in [
+            "org.gnome.system.proxy.http",
+            "org.gnome.system.proxy.https",
+            "org.gnome.system.proxy.socks",
+        ] {
+            gsettings_set(schema, "host", &host)?;
+            gsettings_set(schema, "port", &port_s)?;
+        }
+        gsettings_set(
+            GSETTINGS_SCHEMA,
+            "ignore-hosts",
+            &linux_ignore_hosts(bypass),
+        )?;
+        gsettings_set(GSETTINGS_SCHEMA, "mode", "manual")?;
+        Ok(())
+    }
+
+    pub fn disable_linux(backup_path: &Path) -> Result<()> {
+        let _guard = CLI_PROXY_LOCK.lock().unwrap_or_else(|p| p.into_inner());
+        if !linux_supported() {
+            return Ok(());
+        }
+        let Ok(bytes) = std::fs::read(backup_path) else {
+            // No backup: best effort, leave manual mode so traffic is not blackholed.
+            let _ = gsettings_set(GSETTINGS_SCHEMA, "mode", "none");
+            return Ok(());
+        };
+        let backup: GsettingsBackup = serde_json::from_slice(&bytes).unwrap_or_default();
+        let mut last_err: Option<anyhow::Error> = None;
+        for (schema, key, value) in &backup.entries {
+            if key == "mode" {
+                continue;
+            }
+            if let Err(e) = gsettings_set(schema, key, value) {
+                last_err = Some(e);
+            }
+        }
+        if let Some((_, _, mode)) = backup
+            .entries
+            .iter()
+            .find(|(schema, key, _)| schema == GSETTINGS_SCHEMA && key == "mode")
+        {
+            if let Err(e) = gsettings_set(GSETTINGS_SCHEMA, "mode", mode) {
+                last_err = Some(e);
+            }
+        } else {
+            let _ = gsettings_set(GSETTINGS_SCHEMA, "mode", "none");
+        }
+        let _ = std::fs::remove_file(backup_path);
+        match last_err {
+            Some(e) => Err(e),
+            None => Ok(()),
+        }
+    }
+
+    // --------------------------------- macOS ---------------------------------
+
+    pub fn macos_supported() -> bool {
+        static SUPPORTED: OnceLock<bool> = OnceLock::new();
+        *SUPPORTED.get_or_init(|| Path::new(NETWORKSETUP).is_file())
+    }
+
+    #[derive(Debug, Default, Serialize, Deserialize)]
+    struct MacProxyState {
+        enabled: bool,
+        server: String,
+        port: u16,
+    }
+
+    #[derive(Debug, Default, Serialize, Deserialize)]
+    struct MacBackup {
+        services: Vec<MacServiceBackup>,
+    }
+
+    #[derive(Debug, Default, Serialize, Deserialize)]
+    struct MacServiceBackup {
+        service: String,
+        web: MacProxyState,
+        secure: MacProxyState,
+        socks: MacProxyState,
+        bypass: Vec<String>,
+    }
+
+    fn parse_networksetup_proxy(text: &str) -> MacProxyState {
+        let mut state = MacProxyState::default();
+        for line in text.lines() {
+            let Some((key, value)) = line.split_once(':') else {
+                continue;
+            };
+            let value = value.trim();
+            match key.trim().to_ascii_lowercase().as_str() {
+                "enabled" => state.enabled = value == "1",
+                "server" => state.server = value.to_string(),
+                "port" => state.port = value.parse().unwrap_or(0),
+                _ => {}
+            }
+        }
+        state
+    }
+
+    fn parse_mac_bypass(text: &str) -> Vec<String> {
+        text.lines()
+            .map(str::trim)
+            .filter(|line| !line.is_empty() && !line.to_ascii_lowercase().starts_with("there aren"))
+            .map(String::from)
+            .collect()
+    }
+
+    fn macos_services() -> Result<Vec<String>> {
+        let out = run(NETWORKSETUP, &["-listallnetworkservices"])?;
+        Ok(out
+            .lines()
+            .skip(1)
+            .map(str::trim)
+            .filter(|line| !line.is_empty() && !line.starts_with('*'))
+            .map(String::from)
+            .collect())
+    }
+
+    fn networksetup_proxy(flag: &str, service: &str) -> MacProxyState {
+        parse_networksetup_proxy(&run(NETWORKSETUP, &[flag, service]).unwrap_or_default())
+    }
+
+    fn restore_mac_proxy(
+        service: &str,
+        set_flag: &str,
+        state_flag: &str,
+        state: &MacProxyState,
+    ) -> Result<()> {
+        if state.enabled && !state.server.is_empty() && state.server != "0.0.0.0" && state.port > 0
+        {
+            let port = state.port.to_string();
+            let args: [&str; 4] = [set_flag, service, &state.server, &port];
+            run(NETWORKSETUP, &args)?;
+            run(NETWORKSETUP, &[state_flag, service, "on"])?;
+        } else {
+            run(NETWORKSETUP, &[state_flag, service, "off"])?;
+        }
+        Ok(())
+    }
+
+    fn macos_bypass_hosts(bypass: Option<&str>) -> Vec<String> {
+        let mut hosts = vec![
+            "localhost".to_string(),
+            "127.0.0.1".to_string(),
+            "*.local".to_string(),
+            "169.254.0.0/16".to_string(),
+        ];
+        for entry in bypass_entries(bypass) {
+            if !hosts.iter().any(|h| h.eq_ignore_ascii_case(&entry)) {
+                hosts.push(entry);
+            }
+        }
+        hosts
+    }
+
+    pub fn enable_macos(
+        backup_path: &Path,
+        proxy_server: &str,
+        bypass: Option<&str>,
+    ) -> Result<()> {
+        let _guard = CLI_PROXY_LOCK.lock().unwrap_or_else(|p| p.into_inner());
+        if !macos_supported() {
+            anyhow::bail!("networksetup is not available on this system");
+        }
+        let (host, port) = split_server(proxy_server)?;
+        let services = macos_services()?;
+        if services.is_empty() {
+            anyhow::bail!("no active network services found");
+        }
+        if !backup_path.exists() {
+            let mut backups = Vec::new();
+            for service in &services {
+                backups.push(MacServiceBackup {
+                    service: service.clone(),
+                    web: networksetup_proxy("-getwebproxy", service),
+                    secure: networksetup_proxy("-getsecurewebproxy", service),
+                    socks: networksetup_proxy("-getsocksfirewallproxy", service),
+                    bypass: parse_mac_bypass(
+                        &run(NETWORKSETUP, &["-getproxybypassdomains", service])
+                            .unwrap_or_default(),
+                    ),
+                });
+            }
+            if let Some(parent) = backup_path.parent() {
+                let _ = std::fs::create_dir_all(parent);
+            }
+            let json = serde_json::to_vec_pretty(&MacBackup { services: backups })?;
+            std::fs::write(backup_path, json)
+                .with_context(|| format!("failed to save backup {}", backup_path.display()))?;
+        }
+        let port_s = port.to_string();
+        let bypass_hosts = macos_bypass_hosts(bypass);
+        for service in &services {
+            run(NETWORKSETUP, &["-setwebproxy", service, &host, &port_s])?;
+            run(NETWORKSETUP, &["-setwebproxystate", service, "on"])?;
+            run(
+                NETWORKSETUP,
+                &["-setsecurewebproxy", service, &host, &port_s],
+            )?;
+            run(NETWORKSETUP, &["-setsecurewebproxystate", service, "on"])?;
+            run(
+                NETWORKSETUP,
+                &["-setsocksfirewallproxy", service, &host, &port_s],
+            )?;
+            run(
+                NETWORKSETUP,
+                &["-setsocksfirewallproxystate", service, "on"],
+            )?;
+            let mut args: Vec<&str> = vec!["-setproxybypassdomains", service];
+            args.extend(bypass_hosts.iter().map(String::as_str));
+            // Bypass domains are cosmetic; never fail the whole toggle on them.
+            let _ = run(NETWORKSETUP, &args);
+        }
+        Ok(())
+    }
+
+    pub fn disable_macos(backup_path: &Path) -> Result<()> {
+        let _guard = CLI_PROXY_LOCK.lock().unwrap_or_else(|p| p.into_inner());
+        if !macos_supported() {
+            return Ok(());
+        }
+        let Ok(bytes) = std::fs::read(backup_path) else {
+            if let Ok(services) = macos_services() {
+                for service in services {
+                    let _ = run(NETWORKSETUP, &["-setwebproxystate", &service, "off"]);
+                    let _ = run(NETWORKSETUP, &["-setsecurewebproxystate", &service, "off"]);
+                    let _ = run(
+                        NETWORKSETUP,
+                        &["-setsocksfirewallproxystate", &service, "off"],
+                    );
+                }
+            }
+            return Ok(());
+        };
+        let backup: MacBackup = serde_json::from_slice(&bytes).unwrap_or_default();
+        let mut last_err: Option<anyhow::Error> = None;
+        for svc in &backup.services {
+            for (set_flag, state_flag, state) in [
+                ("-setwebproxy", "-setwebproxystate", &svc.web),
+                ("-setsecurewebproxy", "-setsecurewebproxystate", &svc.secure),
+                (
+                    "-setsocksfirewallproxy",
+                    "-setsocksfirewallproxystate",
+                    &svc.socks,
+                ),
+            ] {
+                if let Err(e) = restore_mac_proxy(&svc.service, set_flag, state_flag, state) {
+                    last_err = Some(e);
+                }
+            }
+            if !svc.bypass.is_empty() {
+                let mut args: Vec<&str> = vec!["-setproxybypassdomains", &svc.service];
+                args.extend(svc.bypass.iter().map(String::as_str));
+                let _ = run(NETWORKSETUP, &args);
+            }
+        }
+        let _ = std::fs::remove_file(backup_path);
+        match last_err {
+            Some(e) => Err(e),
+            None => Ok(()),
+        }
+    }
+
+    #[cfg(test)]
+    mod tests {
+        use super::*;
+
+        #[test]
+        fn splits_proxy_server() {
+            assert_eq!(
+                split_server("127.0.0.1:1080").unwrap(),
+                ("127.0.0.1".to_string(), 1080)
+            );
+            assert_eq!(
+                split_server("[::1]:1081").unwrap(),
+                ("::1".to_string(), 1081)
+            );
+            assert!(split_server("bad").is_err());
+        }
+
+        #[test]
+        fn normalizes_bypass_lists() {
+            assert_eq!(
+                bypass_entries(Some("foo.bar, *.local; 10.*  localhost")),
+                vec!["foo.bar", "*.local", "10.*", "localhost"]
+            );
+            assert!(bypass_entries(None).is_empty());
+        }
+
+        #[test]
+        fn formats_gvariant_string_array() {
+            assert_eq!(
+                gvariant_string_array(&["localhost".into(), "o'k".into(), "a\\b".into()]),
+                "['localhost', 'o\\'k', 'a\\\\b']"
+            );
+            assert!(linux_ignore_hosts(Some("foo.bar")).contains("'foo.bar'"));
+        }
+
+        #[test]
+        fn parses_networksetup_proxy_output() {
+            let text = "Enabled: 1\nServer: 10.0.0.1\nPort: 3128\nAuthenticated: 0\n";
+            let st = parse_networksetup_proxy(text);
+            assert!(st.enabled);
+            assert_eq!(st.server, "10.0.0.1");
+            assert_eq!(st.port, 3128);
+            let off = parse_networksetup_proxy("Enabled: 0\nServer: 0.0.0.0\nPort: 0\n");
+            assert!(!off.enabled);
+            assert_eq!(off.port, 0);
+        }
+
+        #[test]
+        fn parses_macos_bypass_list() {
+            assert_eq!(
+                parse_mac_bypass("*.local\n169.254.0.0/16\n"),
+                vec!["*.local", "169.254.0.0/16"]
+            );
+            assert!(parse_mac_bypass("There aren't any bypass domains set on Wi-Fi.\n").is_empty());
+        }
+    }
+}
 
 /// Build the `host:port` value for the WinINET `ProxyServer` setting.
 pub fn proxy_server_value(listen_host_port: &str) -> String {

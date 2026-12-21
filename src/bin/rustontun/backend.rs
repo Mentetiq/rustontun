@@ -231,9 +231,25 @@ impl Default for Prefs {
 }
 
 fn app_data_dir() -> PathBuf {
-    if let Ok(appdata) = std::env::var("APPDATA") {
-        if !appdata.trim().is_empty() {
-            return PathBuf::from(appdata).join("RustonTun");
+    if cfg!(windows) {
+        if let Ok(appdata) = std::env::var("APPDATA") {
+            if !appdata.trim().is_empty() {
+                return PathBuf::from(appdata).join("RustonTun");
+            }
+        }
+    } else if cfg!(target_os = "macos") {
+        if let Some(home) = std::env::var_os("HOME").filter(|h| !h.is_empty()) {
+            return PathBuf::from(home)
+                .join("Library")
+                .join("Application Support")
+                .join("RustonTun");
+        }
+    } else {
+        if let Some(xdg) = std::env::var_os("XDG_CONFIG_HOME").filter(|h| !h.is_empty()) {
+            return PathBuf::from(xdg).join("RustonTun");
+        }
+        if let Some(home) = std::env::var_os("HOME").filter(|h| !h.is_empty()) {
+            return PathBuf::from(home).join(".config").join("RustonTun");
         }
     }
     if let Ok(exe) = std::env::current_exe() {
@@ -246,6 +262,37 @@ fn app_data_dir() -> PathBuf {
 
 pub fn data_dir() -> PathBuf {
     app_data_dir()
+}
+
+/// Directory for the embedded WebView profile (WebView2 on Windows,
+/// WKWebView data on macOS, WebKitGTK on Linux).
+pub fn webview_data_dir() -> PathBuf {
+    if cfg!(windows) {
+        if let Ok(local) = std::env::var("LOCALAPPDATA") {
+            if !local.trim().is_empty() {
+                return PathBuf::from(local).join("RustonTun").join("WebView2");
+            }
+        }
+    } else if cfg!(target_os = "macos") {
+        if let Some(home) = std::env::var_os("HOME").filter(|h| !h.is_empty()) {
+            return PathBuf::from(home)
+                .join("Library")
+                .join("Caches")
+                .join("RustonTun")
+                .join("WebView");
+        }
+    } else {
+        if let Some(xdg) = std::env::var_os("XDG_CACHE_HOME").filter(|h| !h.is_empty()) {
+            return PathBuf::from(xdg).join("RustonTun").join("WebView");
+        }
+        if let Some(home) = std::env::var_os("HOME").filter(|h| !h.is_empty()) {
+            return PathBuf::from(home)
+                .join(".cache")
+                .join("RustonTun")
+                .join("WebView");
+        }
+    }
+    app_data_dir().join("WebView")
 }
 
 fn pick_port(preferred: u16, bind_all: bool) -> u16 {
