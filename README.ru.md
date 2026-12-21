@@ -85,13 +85,14 @@
 Актуальная сборка — в **[Releases](https://github.com/Mentetiq/rustontun/releases/latest)**:
 
 - **Windows x64:** **`RustonTun.exe`** — портативный GUI-клиент (~8 МБ, один файл) и **`rustontun-0.1.0-windows-x64.zip`** (`RustonTun.exe`, `rtun.exe`, `rtund.exe`, README и примеры конфигов).
-- **Linux / macOS:** сборка из исходников через Cargo — тот же код собирается в один нативный бинарник (см. **Сборка** ниже).
+- **Linux x64:** **`rustontun-0.1.0-linux-x64.tar.gz`** — `RustonTun`, `rtun`, `rtund` и документация (сборка Ubuntu в CI; для запуска нужны GTK 3 и WebKitGTK 4.1).
+- **macOS (Apple Silicon):** **`rustontun-0.1.0-macos-arm64.tar.gz`** — `RustonTun`, `rtun`, `rtund` и документация (сборка macOS arm64 в CI; для Intel Mac — сборка из исходников, см. ниже).
 
 | Платформа | Что нужно для запуска | Данные приложения | Профиль WebView |
 | :--- | :--- | :--- | :--- |
 | Windows 10/11 x64 | WebView2 Runtime (есть в Windows 11 и актуальной Windows 10) | `%APPDATA%\RustonTun` | `%LOCALAPPDATA%\RustonTun\WebView2` |
 | macOS 11+ | встроенный WKWebView | `~/Library/Application Support/RustonTun` | `~/Library/Caches/RustonTun/WebView` |
-| Linux (X11/Wayland) | GTK 3 + WebKitGTK 4.1 | `$XDG_CONFIG_HOME/RustonTun` или `~/.config/RustonTun` | `$XDG_CACHE_HOME/RustonTun/WebView` или `~/.cache/RustonTun/WebView` |
+| Linux (X11/Wayland) | GTK 3 + WebKitGTK 4.1 (`libwebkit2gtk-4.1-0`) | `$XDG_CONFIG_HOME/RustonTun` или `~/.config/RustonTun` | `$XDG_CACHE_HOME/RustonTun/WebView` или `~/.cache/RustonTun/WebView` |
 
 На всех платформах в папке данных лежат одни и те же файлы (`cache.json`, `prefs.json`, `device_id`, `system_proxy_backup.json`). Рядом с исполняемым файлом ничего не создаётся.
 

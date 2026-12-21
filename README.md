@@ -85,13 +85,14 @@ Everything below is real and wired to the core; options that are not implemented
 Grab the latest build from **[Releases](https://github.com/Mentetiq/rustontun/releases/latest)**:
 
 - **Windows x64:** **`RustonTun.exe`** — portable GUI client (~8 MB, one file) and **`rustontun-0.1.0-windows-x64.zip`** (`RustonTun.exe`, `rtun.exe`, `rtund.exe`, READMEs and example configs).
-- **Linux / macOS:** build from source with Cargo — the same codebase compiles to a single native binary (see **Build** below).
+- **Linux x64:** **`rustontun-0.1.0-linux-x64.tar.gz`** — `RustonTun`, `rtun`, `rtund` and docs (built on Ubuntu in CI; needs GTK 3 + WebKitGTK 4.1 at runtime).
+- **macOS (Apple Silicon):** **`rustontun-0.1.0-macos-arm64.tar.gz`** — `RustonTun`, `rtun`, `rtund` and docs (built on macOS arm64 in CI; Intel Macs: build from source, see below).
 
 | Platform | Runtime requirement | App data | WebView profile |
 | :--- | :--- | :--- | :--- |
 | Windows 10/11 x64 | WebView2 Runtime (ships with Windows 11 / current Windows 10) | `%APPDATA%\RustonTun` | `%LOCALAPPDATA%\RustonTun\WebView2` |
 | macOS 11+ | built-in WKWebView | `~/Library/Application Support/RustonTun` | `~/Library/Caches/RustonTun/WebView` |
-| Linux (X11/Wayland) | GTK 3 + WebKitGTK 4.1 | `$XDG_CONFIG_HOME/RustonTun` or `~/.config/RustonTun` | `$XDG_CACHE_HOME/RustonTun/WebView` or `~/.cache/RustonTun/WebView` |
+| Linux (X11/Wayland) | GTK 3 + WebKitGTK 4.1 (`libwebkit2gtk-4.1-0`) | `$XDG_CONFIG_HOME/RustonTun` or `~/.config/RustonTun` | `$XDG_CACHE_HOME/RustonTun/WebView` or `~/.cache/RustonTun/WebView` |
 
 On every platform the same files live in the app data folder (`cache.json`, `prefs.json`, `device_id`, `system_proxy_backup.json`). Nothing is written next to the executable.
 
