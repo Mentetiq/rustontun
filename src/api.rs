@@ -7,9 +7,9 @@ use crate::stats::TrafficSnapshot;
 use crate::system_proxy;
 use anyhow::{Context, Result};
 use axum::extract::State;
-use axum::http::{Method, Request, StatusCode};
+use axum::http::{HeaderValue, Request};
 use axum::middleware::{self, Next};
-use axum::response::{Html, IntoResponse, Response};
+use axum::response::{Html, Response};
 use axum::routing::{get, post};
 use axum::{Json, Router};
 use serde::{Deserialize, Serialize};
@@ -337,28 +337,15 @@ async fn api_check(State(state): State<Arc<AppState>>) -> Json<StateDto> {
     Json(build_state(&state))
 }
 
-async fn cors_middleware(req: Request<axum::body::Body>, next: Next) -> Response {
-    if req.method() == Method::OPTIONS {
-        let mut res = StatusCode::NO_CONTENT.into_response();
-        add_cors(res.headers_mut());
-        return res;
-    }
+/// The local API is intentionally same-origin only: no
+/// `Access-Control-Allow-Origin` header is sent, so arbitrary websites cannot
+/// read or mutate the tunnel state through the user's browser. The bundled
+/// dashboard is served from the same origin and keeps working without CORS.
+async fn no_store_middleware(req: Request<axum::body::Body>, next: Next) -> Response {
     let mut res = next.run(req).await;
-    add_cors(res.headers_mut());
+    res.headers_mut()
+        .insert("Cache-Control", HeaderValue::from_static("no-store"));
     res
-}
-
-fn add_cors(headers: &mut axum::http::HeaderMap) {
-    headers.insert("Access-Control-Allow-Origin", "*".parse().unwrap());
-    headers.insert(
-        "Access-Control-Allow-Methods",
-        "GET, POST, OPTIONS".parse().unwrap(),
-    );
-    headers.insert(
-        "Access-Control-Allow-Headers",
-        "Content-Type".parse().unwrap(),
-    );
-    headers.insert("Cache-Control", "no-store".parse().unwrap());
 }
 
 pub fn router(state: Arc<AppState>) -> Router {
@@ -374,7 +361,7 @@ pub fn router(state: Arc<AppState>) -> Router {
         .route("/api/subscriptions/remove", post(api_remove_sub))
         .route("/api/system_proxy", post(api_system_proxy))
         .route("/api/check", post(api_check))
-        .layer(middleware::from_fn(cors_middleware))
+        .layer(middleware::from_fn(no_store_middleware))
         .with_state(state)
 }
 

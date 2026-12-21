@@ -4,3 +4,5 @@
 /system_proxy_backup.json
 *.log
 *.tmp
+.env
+.env.*

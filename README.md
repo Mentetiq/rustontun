@@ -1,204 +1,167 @@
-# RustonTun — настольное приложение-туннель в стиле Happ / Hiddify / TunnelX на чистом Rust
+<div align="center">
+  <img src="assets/banner.png" alt="RustonTun — glass banner" width="100%" />
+</div>
 
-**`RustonTun.exe`** — готовое Windows-приложение в одном exe: вставил подписку → выбрал сервер → нажал большую кнопку питания.
-Внутри — собственное ядро туннелей на Rust (без Xray.exe, sing-box.exe, runtime-папок и установки) и современный интерфейс на HTML/CSS/JS, вшитый прямо в бинарник и отрисованный нативно через WebView2, — в визуальном стиле RustonOS: единое полотно на всё окно без «окна в окне» (плоская стеклянная шапка, стеклянная боковая панель и закатный фон), сливово-персиковая палитра, градиентные плитки-иконки, мягкие скругления и простая иконка — тёмная арка-туннель на тёплой персиково-оранжевой плитке (без лишних деталей, читается и в 16 px). Интерфейс многоязычный — **18 языков, по умолчанию английский** (русский, украинский, немецкий, французский, испанский, португальский, итальянский, польский, турецкий, арабский, персидский, хинди, китайский, японский, корейский, вьетнамский, индонезийский). Проект — часть экосистемы **RustonOS**.
+<p align="center">
+  <strong>English</strong> · <a href="README.ru.md">Русский</a>
+</p>
 
-## Как пользоваться приложением
+<p align="center">
+  <img src="https://readme-typing-svg.demolab.com?font=Inter&weight=600&size=19&pause=1400&color=FFA476&center=true&vCenter=true&width=760&lines=Pure-Rust%20tunnel%20client%20and%20server.;VLESS%20REALITY%2C%20Vision%2C%20Hysteria2%2C%20Trojan%2C%20Shadowsocks.;One%20exe.%20WebView2%20UI.%2018%20languages.;One%20tunnel%2C%20visible%20results." alt="Typing SVG" />
+</p>
 
-1. Запустите **`dist\RustonTun.exe`** (один файл; нужен только системный WebView2 Runtime, который уже входит в Windows 11 и актуальную Windows 10).
-2. Нажмите **«+ Add subscription»** (слева или оранжевый «+» справа вверху) и вставьте:
-   - ссылку на подписку Happ / Hiddify / v2rayN / панели (`https://…`),
-   - путь к локальному файлу со ссылками,
-   - или прямую ссылку `vless://`, `trojan://`, `ss://`, `hy2://`, `vmess://`.
-3. Нажмите **«Add»** — приложение само загрузит подписку, покажет серверы с флагами и измерит пинг.
-   Панели формата Happ/Remnawave поддерживаются полностью: если подписка отдаёт Xray JSON (массив конфигов), клиент разбирает его (VLESS/REALITY/Vision, Trojan, Shadowsocks, Hysteria2, включая `pinnedPeerCertSha256`) и отправляет HWID-заголовки (`x-hwid` со стабильным `device_id`, `x-device-os`, `x-ver-os`, `x-device-model`) и совместимый `User-Agent: Happ/4.6.1 RustonTun/0.1` — иначе такие панели возвращают заглушку «приложение не поддерживается».
-4. Выберите сервер в списке или оставьте **«Auto-select»** (самый быстрый по пингу).
-5. Нажмите круглую **кнопку питания**. Статус станет мятным «Connected», появится внешний IP, пойдут счётчики трафика.
-6. Готово. Локальный прокси: **SOCKS5 и HTTP на `127.0.0.1:1080`** (порт меняется в «Настройках» → «Подключение», применяется со следующего запуска; если порт занят — приложение возьмёт следующий свободный до +15 и покажет его внизу). Переключатель **«System proxy»** включён по умолчанию: при подключении он прописывается в настройках Windows, при отключении или закрытии окна прежние настройки восстанавливаются.
+<p align="center">
+  <a href="https://github.com/Mentetiq/rustontun/releases/latest"><img src="https://img.shields.io/badge/release-v0.1.0-252335?style=for-the-badge&logo=github&logoColor=FFA476" alt="Latest release" /></a>
+  <img src="https://img.shields.io/badge/Windows-x64-252335?style=for-the-badge&logo=windows&logoColor=72D9FF" alt="Windows x64" />
+  <img src="https://img.shields.io/badge/Rust-1.85+-252335?style=for-the-badge&logo=rust&logoColor=FFA476" alt="Rust 1.85+" />
+  <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-252335?style=for-the-badge&logo=opensourceinitiative&logoColor=D7A1FF" alt="MIT License" /></a>
+</p>
 
-> Названия кнопок выше — для стандартного английского интерфейса. Язык переключается кнопкой с глобусом в шапке (например, `EN` → `RU`) или в «Настройках» → «Интерфейс», выбор применяется сразу и сохраняется между запусками. В русской локализации это «Добавить подписку», «Добавить», «Автовыбор», «Подключено», «Системный прокси».
+## { About }
 
-Что ещё есть в окне:
+**RustonTun** is a pure-Rust VPN/proxy client and server for Windows from [Mentetiq](https://github.com/Mentetiq): one portable `RustonTun.exe` with its own tunnel core (no Xray/sing-box binaries, no runtime folders) and a glassy WebView2 interface in the warm RustonOS style.
 
-- **Левая панель, подписки**: карточки с названием, числом серверов, использованным/общим трафиком и сроком; кнопки «Обновить» и «Удалить»; ручные ссылки показываются отдельными карточками; под списком — кнопка «Добавить подписку» и версия приложения. В заголовке «Подписки» есть ручка-точики (⋮⋮): панель можно **перетащить на правую сторону окна** или кликнуть по ручке (или нажать `Enter`/`Space`) — она плавно переедет на другую сторону; при перетаскивании панель следует за курсором, а у края-цели появляется оранжевая подсказка-полоска. Выбор запоминается в `prefs.json` (`sidebar_side`: `auto` / `left` / `right`); `auto` — это слева в LTR и справа в RTL, так что арабский и персидский по умолчанию по-прежнему зеркалируют панель вправо. Кнопка «Сбросить настройки» возвращает `auto`.
-- **Левая панель, серверы**: строка «Автовыбор» (самый быстрый по пингу), ниже — серверы с флагом страны (или нейтральной иконкой глобуса, если страну определить не удалось), бейджем протокола, адресом, задержкой (зелёная/жёлтая/красная) и кнопкой точечного пинга; неподдерживаемые серверы видны, но приглушены и помечены причиной.
-- **Плоская шапка (без «окна в окне» и без дублирования бренда)**: иконка и название «RustonTun» показываются один раз — в системном заголовке окна; в самой шапке слева только путь «Подписка → сервер → подключение», а справа — шестерёнка настроек, кнопка языка с глобусом, статус-пилюля и плитка «+». Шапка, боковая панель и закатный фон занимают всё окно вплотную к системной рамке — внутренней рамки и второго заголовка нет.
-- **Правая часть**: крупная стеклянная кнопка питания (тёмно-сливовая — отключено, янтарная со спиннером — подключение/отключение, мятная — подключено) и статус, текущий сервер с чипами «протокол · безопасность · адрес», карточки «Отдано / Принято / Время», внешний IP, адрес локального прокси с кнопкой копирования, переключатель системного прокси, баннер ошибок и лента последних событий.
-- **Модальное окно добавления**: ссылка на подписку, путь к файлу или прямая ссылка; кнопка «Вставить» из буфера обмена, `Enter` — добавить, `Esc` — закрыть; ошибки показываются прямо в окне. Уведомления о действиях появляются вверху у правого края основной области, под шапкой (в RTL — слева), и не перекрывают карточки и ленту логов; при открытии окна добавления старое уведомление скрывается.
-- **Настройки (шестерёнка в шапке)**: стеклянное модальное окно с боковыми вкладками «Подключение», «Маршрутизация и правила», «Обходы и DPI», «Интерфейс» (`Esc` или клик по фону закрывают, `Tab` не выходит за пределы окна). Что реально работает:
-  - **Подключение** — «Системный прокси», «Автоподключение при запуске» (подключиться после старта, когда появятся серверы), «Автопинг серверов» и его интервал (30 с / 1 мин / 2 мин / 5 мин), «Автообновление подписок» (выкл / 1 / 3 / 6 / 12 / 24 ч — перекачивает HTTP-подписки в фоне), «Автовыбор» (всегда сервер с наименьшим пингом), «Порт локального прокси» (1024–65535, применяется после перезапуска; неверный порт показывает ошибку), «Разрешить подключения из локальной сети» (слушать `0.0.0.0` вместо `127.0.0.1` — для других устройств в LAN, применяется после перезапуска; системный прокси при этом всё равно указывает на `127.0.0.1`), «Доп. обход системного прокси» (список хостов через запятую — дописывается в `ProxyOverride` WinINET и применяется сразу, даже на активном подключении).
-  - **Маршрутизация и правила** — режим `Rules` / `Global` / `Direct` (переключается на лету для новых соединений), переключатель «Обход локальных сетей» (в режиме правил `localhost` и приватные IP идут напрямую; можно выключить, чтобы они тоже шли через туннель) и свои правила: синтаксис `TYPE,VALUE,ACTION` проверяется парсером ядра, поддерживаются `DOMAIN`, `DOMAIN-SUFFIX`, `DOMAIN-KEYWORD`, `IP-CIDR`, `DST-PORT`, `MATCH` и действия `DIRECT` / `PROXY` / `BLOCK`; новое правило встаёт в начало списка (высший приоритет), список можно чистить; изменения действуют сразу, без переподключения.
-  - **Обходы и DPI** — «Фрагментация TLS»: для прямых CONNECT-соединений TLS ClientHello делится на части, отправляемые с настраиваемой задержкой («Задержка фрагментации», 1–250 мс, по умолчанию 18 мс; ошибка ввода показывает подсказку); работает сразу. Ниже честно, с пометкой «Недоступно», показаны TUN-режим, раздельное туннелирование по приложениям и Fake DNS/sniffing — в этой сборке их нет.
-  - **Интерфейс** — сетка из 18 языков (сразу перерисовывает и само окно настроек), блок «Система» с переключателем «Запускать при входе в Windows» (запись в `HKCU\Software\Microsoft\Windows\CurrentVersion\Run` через `advapi32`, без `reg.exe`; снимается выключателем или сбросом настроек), блок «О приложении» с версией и «Сбросить настройки» (возвращает значения по умолчанию, сохраняя подписки, ссылки, серверы и язык).
-- **Движение**: только осмысленные CSS-переходы (наведение, нажатие, переключатели, появление окон настроек/добавления и уведомлений) с кривыми `ease-out`; при `prefers-reduced-motion` анимации отключаются или замедляются. Меню, контекстное меню и горячие клавиши браузера (обновление, печать, зум) в WebView2 отключены.
-- **Языки (18):** кнопка с глобусом в шапке (и сетка языков в «Настройках» → «Интерфейс») открывает выбор языка (English, Русский, Українська, Deutsch, Français, Español, Português, Italiano, Polski, Türkçe, العربية, فارسی, हिन्दी, 简体中文, 日本語, 한국어, Tiếng Việt, Bahasa Indonesia). Английский — по умолчанию. При смене языка сразу перерисовываются все подписи, статусы, подсказки, ошибки, формат трафика/сроков, лента событий и окно настроек; выбор сохраняется в `prefs.json` (`language`). Для арабского и персидского включается RTL-вёрстка: колонки, шапка, меню, настройки, уведомления и переключатели зеркалируются. Тексты из Rust приходят в UI как ключи с параметрами, поэтому переводы живут в одном месте — `assets/ui/i18n/` (18 файлов, 189 ключей). Технические детали сетевых/протокольных ошибок ядра выводятся на английском.
-- **Только exe, без батников и консоли:** приложение запускается как `RustonTun.exe`; в проекте и поставке нет `.bat`/`.cmd`-скриптов, а само приложение не запускает `reg.exe`, PowerShell, cmd или другие дочерние процессы (кроме штатного WebView2 Runtime). Даже debug-сборка собирается как GUI-приложение без консольного окна.
-- Второй экземпляр приложения не запустится: вместо этого появится системное сообщение «RustonTun is already running. Switch to the open app window.», чтобы два процесса не конфликтовали за системный прокси и порт.
+- **One file to run** — paste a subscription or a share link, pick a server, press the big power button.
+- **Happ / Remnawave subscriptions just work** — Xray JSON payloads with HWID headers (`x-hwid`, device info, compatible user agent) and a stable per-install `device_id`, plus the classic base64 and plain link lists.
+- **Real protocols, no wrappers** — VLESS REALITY with `xtls-rprx-vision`, Trojan, Shadowsocks (AEAD and 2022) and Hysteria2 over QUIC with certificate pinning.
+- **Built for flaky provider pools** — multi-address dial racing, remembered working IPs, end-to-end ping with retry, honest error badges with the exact reason on hover.
+- **A UI that feels native** — flat glass shell without a window-in-a-window, 18 languages including RTL Arabic and Persian, draggable sidebar, four-tab settings page.
 
-Данные приложения хранятся в **`%APPDATA%\RustonTun`**: `cache.json` (серверы, подписки, ссылки, выбранный сервер), `prefs.json` (настройки: `system_proxy`, `language`, `auto_connect`, `auto_ping`, `ping_interval_secs`, `sub_refresh_min`, `route_mode`, `custom_rules`, `bypass_lan`, `local_port`, `allow_lan`, `bypass_extra`, `fragment_tls`, `fragment_delay_ms`, `autostart`, `sidebar_side`), `device_id` (стабильный HWID для подписок), `system_proxy_backup.json` (резервная копия настроек прокси Windows, пока туннель активен). Кэш переживает перезапуск: приложение сразу показывает последние серверы и обновляет их в фоне. Профиль WebView2 лежит отдельно — в `%LOCALAPPDATA%\RustonTun\WebView2`, поэтому рядом с exe ничего не создаётся.
+## { Screenshots }
 
-### Сборка приложения
+<p align="center">
+  <img src="assets/screenshot-main.png" alt="RustonTun main window — connected" width="100%" />
+</p>
+
+<p align="center">
+  <img src="assets/screenshot-settings.png" alt="Settings — Connection" width="49%" />
+  <img src="assets/screenshot-routing.png" alt="Settings — Routing & rules" width="49%" />
+</p>
+
+## { Features }
+
+| Area | What it does |
+| :--- | :--- |
+| **Protocols** | VLESS (TCP/WS, TLS 1.3, REALITY with X25519MLKEM768, `xtls-rprx-vision`), Trojan, Shadowsocks AEAD / AEAD-2022, Hysteria2 (QUIC, Salamander, `pinSHA256`). VMess links are parsed and shown, traffic is not carried. |
+| **Subscriptions** | HTTP(S), `file://` and local files; base64, plain link lists and **Happ / Remnawave Xray JSON**; `profile-title` and `subscription-userinfo` headers; auto-refresh every 1–24 h; last good server list is kept when a provider fails. |
+| **Routing** | `Rules` / `Global` / `Direct` switched live; custom rules `DOMAIN`, `DOMAIN-SUFFIX`, `DOMAIN-KEYWORD`, `IP-CIDR`, `DST-PORT`, `MATCH` with `DIRECT`, `PROXY`, `BLOCK`; new rules go first; localhost/private IPs bypass the tunnel (toggleable). |
+| **DPI bypass** | TLS ClientHello fragmentation for direct `CONNECT` with configurable delay (1–250 ms), REALITY + Vision for the tunnel itself, extra WinINET bypass list. |
+| **Connectivity** | End-to-end latency probe (real HTTP answer through the server) with one retry; auto-select the lowest working ping; auto-connect on launch; auto-ping every 30 s / 1 / 2 / 5 min; address racing across multi-A domains with the winning IP remembered. |
+| **Windows** | System proxy (WinINET) with backup and restore, managed in-process through `advapi32`/`wininet` — no `reg.exe`, PowerShell or child processes; start with Windows via `HKCU\...\Run`; local mixed SOCKS5 + HTTP proxy (default `127.0.0.1:1080`, optional LAN listening). |
+| **Interface** | Single `RustonTun.exe`, embedded HTML/CSS/JS rendered by WebView2; flat shell, 18 languages, RTL for Arabic and Persian, draggable sidebar (left/right), keyboard-accessible modals and toasts. |
+| **Extras** | `rtun.exe` — CLI client and local web dashboard/REST API; `rtund.exe` — standalone server (VLESS, Trojan, Shadowsocks inbounds). |
+
+## { Protocol support }
+
+| Protocol / transport | Client (GUI / `rtun`) | Server `rtund` |
+| :--- | :--- | :--- |
+| VLESS TCP (none / TLS / REALITY) | ✅ | ✅ (none / TLS) |
+| VLESS WS (none / TLS) | ✅ | ✅ |
+| VLESS flow `xtls-rprx-vision` | ✅ | ✅ (accepts Vision) |
+| Trojan TCP / WS (TLS) | ✅ | ✅ |
+| Shadowsocks AEAD (3 ciphers) | ✅ | ✅ |
+| Shadowsocks AEAD-2022 (3 ciphers) | ✅ | ✅ |
+| Shadowsocks `none` / `plain` | ✅ | ✅ |
+| Hysteria2 (QUIC) | ✅ (no UDP relay / port hopping) | ❌ |
+| VMess | ❌ (link parsing only) | ❌ |
+| gRPC / XHTTP / KCP / HTTP-header Trojan | ❌ | ❌ |
+| TUN mode (all system traffic without a proxy) | ❌ | — |
+| UDP over SOCKS5 / VLESS UDP | ❌ | ❌ |
+| Browser-grade uTLS fingerprint for REALITY | ⚠️ own TLS 1.3 ClientHello (hybrid + X25519), not byte-identical to Chrome | — |
+
+## { Settings }
+
+Everything below is real and wired to the core; options that are not implemented are shown in the UI with an honest **Unavailable** badge.
+
+| Tab | What you can tune |
+| :--- | :--- |
+| **Connection** | System proxy · Auto-connect on launch · Auto-ping servers and interval (30 s / 1 / 2 / 5 min) · Auto-refresh subscriptions (off / 1 / 3 / 6 / 12 / 24 h) · Auto-select · Local proxy port (1024–65535, next launch) · Allow LAN connections (`0.0.0.0`, next launch) · Extra system-proxy bypass |
+| **Routing & rules** | `Rules` / `Global` / `Direct` · Bypass local networks · Custom rules list with parser validation, add/remove |
+| **Bypass & DPI** | TLS fragmentation · Fragment delay 1–250 ms · TUN, per-app split tunnelling and Fake DNS are marked as unavailable |
+| **Interface** | 18 languages · Start with Windows · About/version · Reset settings (keeps subscriptions, links and servers) |
+
+## { Download }
+
+Grab the latest build from **[Releases](https://github.com/Mentetiq/rustontun/releases/latest)**:
+
+- **`RustonTun.exe`** — portable Windows GUI client (~8 MB, one file).
+- **`rustontun-0.1.0-windows-x64.zip`** — `RustonTun.exe`, `rtun.exe`, `rtund.exe`, this README and example configs.
+
+Requirements: Windows 10/11 x64 and the WebView2 Runtime (already present on Windows 11 and current Windows 10). App data lives in `%APPDATA%\RustonTun` (`cache.json`, `prefs.json`, `device_id`, `system_proxy_backup.json`); the WebView2 profile lives in `%LOCALAPPDATA%\RustonTun\WebView2`. Nothing is written next to the executable.
+
+## { Build }
 
 ```powershell
 cargo build --release --bin RustonTun
-# результат: target\release\RustonTun.exe (~7,7 МБ, один файл)
+cargo test --all-targets
+cargo clippy --all-targets --all-features -- -D warnings
+
+python scripts\gen-i18n.py        # assets/ui/i18n/*.json -> assets/ui/i18n.json
+python scripts\gen-ui-assets.py   # fonts.css / flags.css (needs Pillow)
 ```
 
-Интерфейс — это `assets/ui/index.html` (разметка, стили, анимации и логика) плюс сгенерированные `assets/ui/fonts.css` и `assets/ui/flags.css` и словари `assets/ui/i18n/<код>.json` → `assets/ui/i18n.json`; `main.rs` вшивает их в exe через `include_str!`, поэтому в поставке нет отдельных файлов UI. После правки `index.html` достаточно пересобрать бинарник. Если менялись шрифты или флаги, сначала перегенерируйте CSS: `python scripts\gen-ui-assets.py` (нужен Pillow). После правки переводов запустите `python scripts\gen-i18n.py`: скрипт проверит, что во всех языках одинаковый набор ключей и плейсхолдеров, и соберёт `assets/ui/i18n.json`. Чтобы добавить язык, скопируйте `assets/ui/i18n/en.json` в `<код>.json`, переведите строки, добавьте код в `LANGS` в `index.html`, в `LANGUAGES` в `backend.rs` и в список `LANGS` в `scripts/gen-i18n.py`, затем пересоберите exe. Иконка и версия встраиваются скриптом сборки `build.rs` (через `rc.exe` из Windows SDK; если его нет — сборка всё равно пройдёт, иконка будет только у окна). Шрифты Onest и IBM Plex Mono (OFL) и спрайт из 252 флагов лежат внутри exe.
+The interface is `assets/ui/index.html`; `main.rs` embeds HTML, fonts, flags and translations with `include_str!`. After editing `scripts/banner.html`, render it at 1200×380 with a 2× device scale into `assets/banner.png`.
 
-## Что умеет ядро (клиент и сервер)
+## { Stack }
 
-**Протоколы (клиент `RustonTun` / `rtun` и сервер `rtund`):**
-- **VLESS** — TCP и WebSocket; без TLS, TLS 1.3, **REALITY** (включая постквантовый гибрид X25519MLKEM768, который требует Xray 26.x, и классический X25519-фолбэк), а также flow **`xtls-rprx-vision`** (XTLS Vision).
-- **Trojan** — TCP и WebSocket; TLS (и REALITY как транспорт).
-- **Shadowsocks** — классический AEAD (`aes-128-gcm`, `aes-256-gcm`, `chacha20-ietf-poly1305`), **AEAD-2022** (`2022-blake3-aes-128-gcm`, `2022-blake3-aes-256-gcm`, `2022-blake3-chacha20-poly1305`) и `none`/`plain`.
-- **Hysteria2** — клиент, через крейт `rsteria2` (QUIC/quinn): пароль, `sni`, `insecure`, Salamander (`obfs=salamander` + `obfs-password`), `pinSHA256` (сертификат проверяется по SHA-256 отпечатку; самоподписанный пин не требует доверенной CA), `upmbps`/`downmbps`. UDP-ретрансляция и port hopping не реализованы.
-- **VMess** — ссылки `vmess://` разбираются и показываются в списке, но трафик через VMess пока не передаётся.
+<p align="center">
+  <img src="https://img.shields.io/badge/Rust-252335?style=for-the-badge&logo=rust&logoColor=FFA476" alt="Rust" />
+  <img src="https://img.shields.io/badge/Tokio-252335?style=for-the-badge&logoColor=FFD27D" alt="Tokio" />
+  <img src="https://img.shields.io/badge/rustls-252335?style=for-the-badge&logoColor=72DFAA" alt="rustls" />
+  <img src="https://img.shields.io/badge/WebView2-252335?style=for-the-badge&logo=microsoftedge&logoColor=72DFAA" alt="WebView2" />
+  <br />
+  <img src="https://img.shields.io/badge/HTML-252335?style=for-the-badge&logo=html5&logoColor=FF8A5B" alt="HTML" />
+  <img src="https://img.shields.io/badge/CSS-252335?style=for-the-badge&logo=css&logoColor=D7A1FF" alt="CSS" />
+  <img src="https://img.shields.io/badge/Windows_API-252335?style=for-the-badge&logo=windows&logoColor=72D9FF" alt="Windows API" />
+</p>
 
-**Подписки и ссылки:**
-- `vless://`, `trojan://`, `ss://` (SIP002 и legacy), `vmess://`, `hysteria2://` / `hy2://`.
-- Подписки Happ/Hiddify/v2rayN/Remnawave: HTTP(S)-URL, `file://`, локальный файл; base64-подписка, plain-список ссылок или **Xray JSON** (массив клиентских конфигов — из него берётся `remarks` и proxy-outbound: VLESS/REALITY/Vision, Trojan, Shadowsocks, Hysteria2 с `pinnedPeerCertSha256`, VMess как неподдерживаемый).
-- HWID-панели: запрос подписки отправляет `User-Agent: Happ/4.6.1 RustonTun/0.1` и заголовки `x-hwid` (стабильный UUID из `%APPDATA%\RustonTun\device_id`, создаётся один раз), `x-device-os: Windows`, `x-ver-os: 10`, `x-device-model: PC`; без них панели Remnawave отдают заглушку «приложение не поддерживается».
-- Заголовки `subscription-userinfo` (трафик/срок) и `profile-title` (название подписки) читаются и показываются в интерфейсе.
-- Подписки и ссылки можно добавлять и удалять на лету; при недоступности подписки используются её последние сохранённые серверы (ошибка загрузки не стирает кэш).
-
-**Клиент:**
-- Локальный смешанный прокси **SOCKS5 + HTTP** на одном порту (`127.0.0.1:1080`): SOCKS5 CONNECT, HTTP CONNECT и обычные `http://`-запросы.
-- Правила маршрутизации: `DOMAIN`, `DOMAIN-SUFFIX`, `DOMAIN-KEYWORD`, `IP-CIDR`, `DST-PORT`, `MATCH`; действия `DIRECT`, `PROXY`, `BLOCK`. Локальные и приватные адреса по умолчанию идут напрямую (переключатель «Обход локальных сетей»). Режимы `rule`, `global`, `direct` и свой список правил меняются на лету из «Настроек» (новое правило встаёт в начало списка).
-- **Фрагментация TLS** для прямых CONNECT-соединений (`fragment_tls`): TLS ClientHello делится на части с настраиваемой задержкой (`fragment_delay_ms`, 1–250 мс, по умолчанию 18 мс) — простой обход DPI; включается на лету в «Настройках» → «Обходы и DPI», применяется только к соединениям, ушедшим напрямую (DIRECT), а не в туннель.
-- **Автоподключение при запуске**, **автопинг** серверов в фоне (интервал 30 с / 1 / 2 / 5 мин) и **автообновление подписок** (выкл / 1 / 3 / 6 / 12 / 24 ч) — по желанию, в «Настройках» → «Подключение».
-- **Автовыбор самого быстрого сервера**: пинг — сквозная проверка (открыть поток через сервер, отправить HTTP-запрос на `probe_target:80` и дождаться первого байта ответа) с одной повторной попыткой при сбое, поэтому мёртвый узел, который только принимает соединение, не получает красивую низкую задержку; при наведении на «ошибка» показывается причина (таймаут, обрыв и т.п.). Ручной выбор и переключение на лету для новых соединений.
-- **Устойчивое подключение к пулу адресов**: если домен сервера резолвится в несколько IP (у крупных провайдеров — 10–12), клиент параллельно (со стаггером 250 мс) пробует TCP + TLS/REALITY-рукопожатие и берёт первый успешный адрес; удачный IP запоминается и пробуется первым для следующих соединений. Мёртвые/несовпадающие узлы больше не съедают весь таймаут.
-- **Разрешить подключения из локальной сети** (`allow_lan`): локальный прокси слушает `0.0.0.0:порт` вместо `127.0.0.1` (со следующего запуска); системный прокси Windows при этом указывает на `127.0.0.1`.
-- **Системный прокси Windows** (WinINET) с резервным копированием прежних настроек и восстановлением при отключении/выходе/закрытии окна, а также после аварийного завершения (при следующем запуске). Дополнительный список обхода из настроек дописывается в `ProxyOverride` и переприменяется на активном подключении.
-- **Автозапуск с Windows** (`autostart`): запись `RustonTun` в `HKCU\Software\Microsoft\Windows\CurrentVersion\Run` через `advapi32`; снимается выключателем или сбросом настроек.
-- **Настройки в `prefs.json`**: системный прокси, язык, автоподключение, автопинг и его интервал, автообновление подписок, режим и правила маршрутизации, обход локальных сетей, локальный порт (1024–65535, со следующего запуска), разрешение LAN, доп. обход, фрагментация TLS и её задержка, автозапуск и сторона боковой панели; «Сбросить настройки» возвращает значения по умолчанию, сохраняя подписки, ссылки, серверы и язык.
-- Проверка внешнего IP через туннель; счётчики трафика и времени в реальном времени.
-
-**Сервер `rtund` (отдельный exe, не нужен для работы GUI-клиента):**
-- Несколько входящих в одном процессе: VLESS (TCP/WS, TLS/без TLS, Vision), Trojan (TCP/WS, TLS/без TLS), Shadowsocks (классический и 2022).
-- Списки пользователей: несколько UUID для VLESS, несколько паролей для Trojan; для Shadowsocks — один пароль на входящий.
-- Сертификаты и ключи в PEM; понимает ключи, которые `xray tls cert` ошибочно подписывает как `RSA PRIVATE KEY` (внутри EC-ключ в PKCS#8).
-
-## Дополнительные инструменты в комплекте
-
-- **`rtun.exe`** — консольный клиент и локальная веб-панель (для автоматизации/RustonOS):
-  - `rtun run [--config FILE] [--sub URL]… [--link LINK]… [--server NAME] [--auto] [--listen ADDR] [--api ADDR|off] [--system-proxy] [--no-refresh]`
-  - `rtun parse <LINK|URL|FILE> [--json]` — разобрать ссылку/подписку
-  - `rtun ping [--json]` — замерить задержку серверов
-  - `rtun check [--server NAME]` — подключиться и показать внешний IP
-  - Веб-панель `http://127.0.0.1:9090` + REST API (`/api/state`, `/api/connect`, `/api/disconnect`, `/api/select`, `/api/ping`, `/api/refresh`, `/api/subscriptions`, `/api/system_proxy`, `/api/check`) с CORS — можно встраивать в RustonOS через iframe: `http://127.0.0.1:9090/?api=http://127.0.0.1:9090`.
-  - Конфигурация — см. [`config.example.toml`](config.example.toml).
-- **`rtund.exe`** — сервер: `rtund check --config rtund.toml`, `rtund run --config rtund.toml`; пример — [`rtund.example.toml`](rtund.example.toml).
-
-## Совместимость с Xray-core
-
-Проверено на реальном **Xray 26.11.9** (Windows x64):
-
-| Сценарий | Результат |
-|---|---|
-| `RustonTun`/`rtun` → Xray: VLESS TCP / WS / TLS / WS+TLS | ✅ |
-| `rtun` → Xray: Trojan TLS | ✅ |
-| `rtun` → Xray: Shadowsocks `aes-256-gcm` | ✅ |
-| `rtun` → Xray: Shadowsocks-2022 `2022-blake3-aes-128-gcm` | ✅ |
-| `rtun` → Xray: VLESS REALITY (X25519MLKEM768) | ✅ |
-| `rtun` → Xray: VLESS REALITY + `xtls-rprx-vision` | ✅ |
-| Xray-клиент → `rtund`: VLESS TLS / WS+TLS, Trojan TLS, SS legacy, SS-2022 | ✅ |
-
-Запуск проверок:
-
-```powershell
-cargo test                      # юнит-тесты ядра и флагов + сквозной e2e (13 протоколов/транспортов)
-powershell -ExecutionPolicy Bypass -File scripts\xray-interop-client.ps1
-powershell -ExecutionPolicy Bypass -File scripts\xray-interop-server.ps1
-```
-
-Скрипты используют локальный `xray.exe` (путь задаётся параметром `-Xray`) и собранные `target\debug\rtun.exe` / `rtund.exe`
-(пути можно переопределить параметрами `-Rtun`, `-Rtund`). В тестах трафик реально проходит до
-внешнего `api.ipify.org` и возвращает внешний IP. `tests/e2e.rs` поднимает `rtund` со всеми входящими и для
-каждого протокола проверяет SOCKS5, HTTP CONNECT и обычный HTTP-прокси через локальный HTTP-сервер.
-
-> Особенность REALITY: современный Xray (26.x) требует в ClientHello долю **X25519MLKEM768**. Клиент
-> отправляет гибридную долю первой и обычный X25519 второй, поэтому совместим и с новыми, и со старыми серверами.
-> Сервер REALITY в `rtund` не реализован — для REALITY используйте Xray-сервер или любого провайдера.
-
-## Матрица поддержки
-
-| Протокол / транспорт | Клиент (GUI / `rtun`) | Сервер `rtund` |
-|---|---|---|
-| VLESS TCP (none / TLS / REALITY) | ✅ | ✅ (none/TLS) |
-| VLESS WS (none / TLS) | ✅ | ✅ |
-| VLESS flow `xtls-rprx-vision` | ✅ | ✅ (принимает Vision-клиентов) |
-| Trojan TCP / WS (TLS) | ✅ | ✅ |
-| Shadowsocks AEAD (3 шифра) | ✅ | ✅ |
-| Shadowsocks AEAD-2022 (3 шифра) | ✅ | ✅ |
-| Shadowsocks `none`/`plain` | ✅ | ✅ |
-| Hysteria2 (QUIC) | ✅ (клиент через `rsteria2`, без UDP/hopping) | ❌ |
-| VMess | ❌ (только разбор ссылок) | ❌ |
-| gRPC / XHTTP / KCP / HTTP-заголовок Trojan | ❌ | ❌ |
-| TUN-режим (весь системный трафик без прокси) | ❌ | — |
-| UDP через SOCKS5 / VLESS UDP | ❌ | ❌ |
-| Разбивка TLS-отпечатка (uTLS) для REALITY | ⚠️ свой TLS 1.3 ClientHello (гибрид + X25519), без маскировки под Chrome | — |
-
-## Ограничения и честные замечания
-
-- **Только TCP-проксирование.** UDP (включая QUIC-сайты и игры) не проксируется; `SOCKS5 UDP ASSOCIATE` возвращает «команда не поддерживается».
-- **Нет TUN-адаптера.** Как Tutun/TunnelX на Windows: браузеры и приложения, уважающие системный/ручной прокси, работают; игры и программы, игнорирующие прокси, — нет. В «Настройках» → «Обходы и DPI» TUN-режим, раздельное туннелирование по приложениям и Fake DNS/sniffing показаны с пометкой «Недоступно» — их реализация требует TUN-драйвера и в эту сборку не входит.
-- **Фрагментация TLS — не панацея.** Она делит только ClientHello на прямых CONNECT-соединениях; трафик внутри VLESS/Trojan/REALITY-туннеля не затрагивается, а против активного DPI с анализом трафика нужны REALITY/маскировка, а не одна фрагментация.
-- **REALITY-клиент** реализует протокол REALITY и стандартный TLS 1.3, но не имитирует браузерный ClientHello побайтно. Для обхода активного DPI может понадобиться uTLS-подобная маскировка — это не сделано; с Xray 26.x протокол работает.
-- **Hysteria2-клиент** проверен на живых Hysteria2-серверах (QUIC, `auth`, `pinSHA256` с самоподписанным сертификатом): трафик через локальный прокси идёт. Как и у любого провайдера, отдельные узлы в подписке могут быть временно недоступны — такие серверы показываются с пометкой «ошибка», а автовыбор берёт рабочий.
-- **Провайдерские пулы бывают нестабильны.** Узлы подписки могут периодически не отвечать на отдельные новые соединения (первый запрос иногда подвисает, следующий проходит); клиент честно показывает ошибку пинга/подключения, повторный запрос создаёт новое соединение, а автовыбор и пинг используют только ответившие серверы.
-- **Shadowsocks:** плагины (`obfs`, `v2ray-plugin`) и мультипользовательские EIH-заголовки SS-2022 не поддерживаются.
-- **Сервер:** один пароль Shadowsocks на входящий; нет UDP, нет REALITY-сервера, нет VMess/Hysteria2.
-- **Автопереключение при обрыве:** при ошибке нового подключения выбор не переносится на другой сервер автоматически; помогает «Пинг»/ручной выбор. Уже открытые соединения остаются на прежнем сервере.
-- **GUI:** нет сворачивания в трей (автозапуск при входе в Windows есть — см. «Настройки» → «Интерфейс» → «Система»); при закрытии окна туннель отключается, системный прокси восстанавливается. Для отрисовки интерфейса нужен WebView2 Runtime (входит в Windows 11 и актуальную Windows 10; на старых сборках ставится Microsoft Edge WebView2 Runtime). Второй экземпляр приложения не запускается.
-- Системный прокси — только Windows: реестр HKCU и уведомление WinINET напрямую через Windows API (`advapi32` и `wininet`), без `reg.exe`, PowerShell, cmd и любых внешних процессов.
-- **Проверка GUI:** на реальном запуске `RustonTun.exe` проверены: загрузка реальной подписки Happ/Remnawave-формата (Xray JSON + HWID-заголовки: 10 конфигураций — 7 VLESS Vision/REALITY TCP и 3 Hysteria2 UDP, заголовки `profile-title`/`subscription-userinfo`, `device_id` создан один раз), сквозной пинг (реальный ответ `cp.cloudflare.com:80` через сервер), подключение автовыбором к рабочему узлу, внешний IP и `curl` через HTTP- и SOCKS5-прокси, переключение на другой узел на лету; новые настройки: интервал автопинга (30/60/120/300 с), автообновление подписок (выкл/1/3/6/12/24 ч), «Разрешить LAN» (после перезапуска слушает `0.0.0.0:1080`, системный прокси остаётся `127.0.0.1:1080`), «Обход локальных сетей» (вкл — локальный сервер отвечает напрямую, выкл — уходит в туннель и не отвечает, вкл — снова работает), задержка фрагментации TLS (999 — ошибка, 25 — сохраняется и переживает перезапуск), «Запускать при входе в Windows» (запись `RustonTun` в `HKCU\...\Run` появляется, снимается выключателем и сбросом настроек), «Сбросить настройки» возвращает все дефолты; плоское окно без «окна в окне» (шапка 52 px во всю ширину, шапка/панель/фон вплотную к рамке), бренд не дублируется (иконка и название только в системном заголовке; в шапке — путь и действия), новая простая иконка (арка на тёплой плитке) в заголовке окна, в «О приложении» и у exe, чипы «протокол · адрес» без наложений, запуск как единственного GUI-процесса (без консоли и без `reg.exe`/`cmd`/PowerShell — дочерним остаётся только WebView2), добавление подписки (заголовки `profile-title` и `subscription-userinfo`, 6 серверов с флагами) и прямой ссылки, пинг всех и точечный, ручной выбор и автовыбор, подключение с включением системного прокси и восстановлением реестра при отключении и при закрытии окна, трафик через локальный SOCKS5/HTTP, копирование адреса прокси, «Вставить» из буфера, ошибки в модальном окне, сохранение и восстановление состояния между запусками, запрет второго экземпляра, размеры окна 1020×700 / 1140×760 / 1420×900, переключение всех 18 языков, английский по умолчанию, мгновенная смена языка для интерфейса/логов/ошибок/настроек, сохранение языка между запусками, RTL-вёрстка для арабского и персидского (включая окно настроек), отсутствие переполнений и обрезаний в карточках, шапке, модалках и настройках на всех 18 языках (включая новые сегментные переключатели); в настройках проверены все вкладки: живые переключатели, порт (ошибки 99/70000/abc, применение 1081 после перезапуска), доп. обход (появление и исчезновение в `ProxyOverride` на активном подключении и после сброса), режимы Rules/Global/Direct и свои правила (ошибка синтаксиса, добавление в начало списка, удаление, `BLOCK` реально режет HTTP/CONNECT/SOCKS5, `DIRECT`+фрагментация TLS пропускает HTTPS), фрагментация вкл/выкл, «Сбросить настройки» (тост, значения по умолчанию, язык и подписки сохранены), автоподключение и автопинг после перезапуска; перетаскивание панели «Подписки» ручкой-точиками вправо и обратно (панель следует за курсором, у цели появляется подсказка, после отпускания плавно встаёт на новую сторону, меняются сторона рамки, полосы прокрутки и индикатора выбранного сервера), переключение кликом и `Enter`/`Space`, сохранение стороны в `prefs.json` и между запусками, корректная работа в RTL (панель можно поставить и физически слева, и справа) и возврат к `auto` после сброса настроек; юнит- и e2e-тесты ядра запускаются командой `cargo test`.
-
-## Архитектура
+<details>
+<summary><b>Repository layout</b></summary>
 
 ```
 src/
-  model.rs        протоколы, транспорт, безопасность, ServerConfig
-  link.rs         разбор vless/trojan/ss/vmess/hysteria2, Xray JSON-подписок и base64/plain подписок
-  config.rs       TOML-конфиги клиента и сервера (+ user_agent/hwid/device_* для подписок)
-  autostart.rs    автозапуск с Windows (HKCU Run через advapi32, без reg.exe)
-  net.rs          адресация, TCP-диал с гонкой адресов и fallback, релей, счётчики
-  route.rs        правила маршрутизации
-  state.rs        общее состояние: серверы, выбор, подписки, ссылки, пинг, внешний IP, кэш
-  fetch.rs        мини-HTTP-клиент подписок (User-Agent + HWID-заголовки, Xray JSON), проверка внешнего IP через туннель
-  tls.rs          rustls+ring: клиент/сервер TLS, загрузка ключей
-  inbound/        локальный SOCKS5 + HTTP прокси; fragment.rs — фрагментация TLS ClientHello для прямых CONNECT
-  proxy/          VLESS, Vision, REALITY (свой TLS 1.3), Trojan, Shadowsocks, Hysteria2 (pinSHA256), WebSocket; гонка адресов и запоминание рабочего IP
-  server.rs       входящие rtund
-  api.rs          axum: REST API + встроенная веб-панель для rtun
-  dashboard.html  веб-панель rtun (без сборки и внешних ресурсов)
-  system_proxy.rs системный прокси Windows с бэкапом/восстановлением
-  bin/rustontun/  GUI-приложение RustonTun.exe (Rust + встроенный HTML/CSS/JS в WebView2):
-      main.rs     окно tao, иконка, тёмный заголовок, WebView2 (wry), один экземпляр, panic-лог
-      backend.rs  состояние, IPC-команды, настройки (prefs.json), автоподключение/автопинг, системный прокси, логи
-      flags.rs    определение страны по названию/эмодзи для флагов
-  bin/rtun.rs     консольный клиент и веб-панель
-  bin/rtund.rs    сервер
-tests/e2e.rs      сквозные тесты: SOCKS5/HTTP-CONNECT/HTTP-plain через все протоколы
-scripts/          проверки совместимости с Xray, генераторы fonts.css/flags.css и i18n.json
-assets/ui/        index.html (UI в стиле RustonOS: плоское окно, стекло, закатный фон, градиентные плитки, перетаскиваемая боковая панель, настройки, i18n и RTL), fonts.css (Onest + IBM Plex Mono), flags.css (спрайт флагов), i18n/<код>.json и i18n.json (18 языков, 189 ключей)
-assets/app_icon.* иконка приложения: app_icon.svg (исходник), app_icon.png (256 px для окна), app.ico (мультиразмер для exe)
-assets/fonts/     Onest, IBM Plex Mono и тексты лицензий OFL
-assets/flags/     252 PNG-флага (flagcdn.com)
-res/app.rc        иконка и версия exe (Windows-ресурсы)
-build.rs          встраивание ресурсов иконки/версии
+  model.rs        protocols, transports, security layers, ServerConfig
+  link.rs         vless/trojan/ss/vmess/hysteria2 links, Xray JSON subscriptions
+  config.rs       TOML client/server config, user agent, HWID/device fields
+  autostart.rs    Windows autostart via HKCU Run (advapi32, no reg.exe)
+  net.rs          SOCKS-style addressing, dialing with address racing, relay
+  route.rs        routing rules and modes
+  state.rs        servers, subscriptions, selection, traffic, ping
+  fetch.rs        subscription HTTP client (HWID headers), external IP check
+  tls.rs          rustls + ring client/server TLS
+  system_proxy.rs WinINET system proxy with backup/restore
+  inbound/        local SOCKS5 + HTTP proxy, TLS ClientHello fragmentation
+  proxy/          VLESS, Vision, REALITY, Trojan, Shadowsocks, Hysteria2, WebSocket
+  server.rs       rtund inbounds
+  api.rs          local REST API + embedded web dashboard for rtun (same-origin)
+  bin/rustontun/  RustonTun.exe GUI (backend.rs, flags.rs, main.rs)
+  bin/rtun.rs     CLI client + web dashboard
+  bin/rtund.rs    server daemon
+tests/e2e.rs      end-to-end tests across protocols/transports
+assets/           icons, banner, screenshots, fonts, flags, UI, i18n
+scripts/          Xray interop checks, UI/i18n generators, banner.html
 ```
 
-Криптография: `rustls` + `ring`, `aes-gcm`, `chacha20poly1305`, `x25519-dalek`, `ed25519-dalek`, `mlkem-tls`, `blake3`, `hkdf`, `hmac` — без OpenSSL, native-tls и aws-lc. GUI — `tao` + `wry` (WebView2) + встроенный HTML/CSS/JS; OpenGL и egui не используются. Единственная системная зависимость — WebView2 Runtime (уже есть в Windows 11 и актуальной Windows 10).
+</details>
 
-## Безопасность
+## { Security & limits }
 
-- Слушайте локальный прокси на `127.0.0.1` (по умолчанию) — без аутентификации SOCKS5/HTTP им не должны пользоваться другие хосты.
-- Веб-панель/API `rtun` (`127.0.0.1:9090`) не имеют аутентификации и отдают CORS `*`; не открывайте `api` на внешний интерфейс без сетевого экрана и авторизации.
-- Ссылки подписок и ключи хранятся в кэше (`cache.json`) в открытом виде в `%APPDATA%\RustonTun` (или рядом с конфигом `rtun`).
-- Для самоподписанных сертификатов используйте `allowInsecure=1` только в тестах; в бою — настоящий сертификат (Let's Encrypt) или REALITY.
+- **Local API is same-origin only.** The `rtun` dashboard/API (`127.0.0.1:9090`) has no authentication and sends **no CORS headers**, so arbitrary websites cannot read or change tunnel state through your browser. Keep it bound to localhost and never expose it to the network.
+- **Local proxy has no authentication.** SOCKS5/HTTP listens on `127.0.0.1:1080` by default; enable **Allow LAN connections** only on networks you trust.
+- **Secrets are stored in clear text** in `%APPDATA%\RustonTun\cache.json` (subscription links and keys).
+- **Honest limitations:** no TUN mode, per-app split tunnelling or Fake DNS (shown as unavailable in settings); TCP proxying only, no UDP over SOCKS5; VLESS/REALITY uses its own TLS 1.3 ClientHello rather than a byte-identical browser fingerprint; Hysteria2 has no UDP relay or port hopping; provider nodes can be temporarily dead — such servers are shown with an error badge and reason instead of a fake low ping.
+- **Third-party licenses:** Onest and IBM Plex Mono fonts — SIL OFL 1.1 (see `assets/fonts/`); flags — flagcdn.com; project code — MIT.
 
-## Лицензия
+## { Links }
 
-MIT. Шрифты Onest и IBM Plex Mono — SIL OFL 1.1 (тексты лицензий в `assets/fonts/`). Флаги — flagcdn.com.
+- **Author** — [Yaroslav (synt2x)](https://github.com/synt2x)
+- **Organization** — [@Mentetiq](https://github.com/Mentetiq)
+- **Releases** — [Mentetiq/rustontun/releases](https://github.com/Mentetiq/rustontun/releases)
+- **Русская страница** — [README.ru.md](README.ru.md)
+- **License** — [MIT](LICENSE)
+
+---
+
+<p align="center">
+  <sub>{ RustonTun · pure-Rust tunnel for RustonOS · small tools, visible results. }</sub>
+</p>
