@@ -113,8 +113,8 @@ powershell -ExecutionPolicy Bypass -File scripts\xray-interop-client.ps1
 powershell -ExecutionPolicy Bypass -File scripts\xray-interop-server.ps1
 ```
 
-Скрипты используют `D:\opencode projects\Tutun\xray\xray.exe` и собранные `target\debug\rtun.exe` / `rtund.exe`
-(пути можно переопределить параметрами `-Xray`, `-Rtun`, `-Rtund`). В тестах трафик реально проходит до
+Скрипты используют локальный `xray.exe` (путь задаётся параметром `-Xray`) и собранные `target\debug\rtun.exe` / `rtund.exe`
+(пути можно переопределить параметрами `-Rtun`, `-Rtund`). В тестах трафик реально проходит до
 внешнего `api.ipify.org` и возвращает внешний IP. `tests/e2e.rs` поднимает `rtund` со всеми входящими и для
 каждого протокола проверяет SOCKS5, HTTP CONNECT и обычный HTTP-прокси через локальный HTTP-сервер.
 
