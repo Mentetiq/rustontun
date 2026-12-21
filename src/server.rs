@@ -31,6 +31,10 @@ struct InboundRuntime {
 }
 
 const DIAL_TIMEOUT: Duration = Duration::from_secs(15);
+/// Upper bound for TLS/WebSocket handshakes, authentication and the outbound
+/// dial. Without it an unauthenticated peer can hold a task (and its socket)
+/// open indefinitely by connecting and sending nothing.
+const SETUP_TIMEOUT: Duration = Duration::from_secs(20);
 
 fn build_runtime(cfg: InboundConfig) -> Result<InboundRuntime> {
     let proto = match cfg.protocol.to_ascii_lowercase().as_str() {
@@ -100,7 +104,7 @@ fn build_runtime(cfg: InboundConfig) -> Result<InboundRuntime> {
     })
 }
 
-async fn handle_client(rt: Arc<InboundRuntime>, tcp: TcpStream) -> Result<()> {
+async fn prepare_session(rt: &InboundRuntime, tcp: TcpStream) -> Result<(BoxStream, TcpStream)> {
     let _ = tcp.set_nodelay(true);
     let mut stream: BoxStream = if let Some(acceptor) = &rt.tls {
         let tls_stream = acceptor
@@ -118,8 +122,8 @@ async fn handle_client(rt: Arc<InboundRuntime>, tcp: TcpStream) -> Result<()> {
     let users = &rt.config.users;
     match rt.proto {
         Proto::Vless => {
-            let (accepted, mut stream) = vless::accept(stream, users).await?;
-            let mut remote = connect_direct(&accepted.target, DIAL_TIMEOUT)
+            let (accepted, stream) = vless::accept(stream, users).await?;
+            let remote = connect_direct(&accepted.target, DIAL_TIMEOUT)
                 .await
                 .with_context(|| format!("подключение к {}", accepted.target.display()))?;
             tracing::debug!(
@@ -131,15 +135,15 @@ async fn handle_client(rt: Arc<InboundRuntime>, tcp: TcpStream) -> Result<()> {
                 },
                 accepted.target.display()
             );
-            let _ = relay(&mut stream, &mut remote, None).await;
+            Ok((stream, remote))
         }
         Proto::Trojan => {
             let accepted = trojan::accept(&mut stream, users).await?;
-            let mut remote = connect_direct(&accepted.target, DIAL_TIMEOUT)
+            let remote = connect_direct(&accepted.target, DIAL_TIMEOUT)
                 .await
                 .with_context(|| format!("подключение к {}", accepted.target.display()))?;
             tracing::debug!("trojan → {}", accepted.target.display());
-            let _ = relay(&mut stream, &mut remote, None).await;
+            Ok((stream, remote))
         }
         Proto::Shadowsocks => {
             let method = rt.ss_method.clone().unwrap_or_default();
@@ -166,10 +170,17 @@ async fn handle_client(rt: Arc<InboundRuntime>, tcp: TcpStream) -> Result<()> {
                 remote.flush().await?;
             }
             tracing::debug!("shadowsocks → {}", acc.target.display());
-            let mut plain = acc.stream;
-            let _ = relay(&mut plain, &mut remote, None).await;
+            Ok((acc.stream, remote))
         }
     }
+}
+
+async fn handle_client(rt: Arc<InboundRuntime>, tcp: TcpStream) -> Result<()> {
+    // Bound only the setup phase: an established tunnel may stay open for hours.
+    let (mut stream, mut remote) = tokio::time::timeout(SETUP_TIMEOUT, prepare_session(&rt, tcp))
+        .await
+        .map_err(|_| anyhow!("connection setup timed out"))??;
+    let _ = relay(&mut stream, &mut remote, None).await;
     Ok(())
 }
 

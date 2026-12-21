@@ -7,9 +7,9 @@ use crate::stats::TrafficSnapshot;
 use crate::system_proxy;
 use anyhow::{Context, Result};
 use axum::extract::State;
-use axum::http::{HeaderValue, Request};
+use axum::http::{header, HeaderMap, HeaderValue, Method, Request, StatusCode};
 use axum::middleware::{self, Next};
-use axum::response::{Html, Response};
+use axum::response::{Html, IntoResponse, Response};
 use axum::routing::{get, post};
 use axum::{Json, Router};
 use serde::{Deserialize, Serialize};
@@ -182,7 +182,7 @@ fn parse_body<T: for<'de> Deserialize<'de> + Default>(body: &str) -> T {
 
 fn set_system_proxy(state: &AppState, enabled: bool) -> Result<()> {
     if !system_proxy::is_supported() {
-        anyhow::bail!("системный прокси поддерживается только в Windows");
+        anyhow::bail!("system proxy is not available on this platform");
     }
     if enabled {
         let proxy_server = system_proxy::proxy_server_value(&state.local_listen);
@@ -337,14 +337,100 @@ async fn api_check(State(state): State<Arc<AppState>>) -> Json<StateDto> {
     Json(build_state(&state))
 }
 
-/// The local API is intentionally same-origin only: no
-/// `Access-Control-Allow-Origin` header is sent, so arbitrary websites cannot
-/// read or mutate the tunnel state through the user's browser. The bundled
-/// dashboard is served from the same origin and keeps working without CORS.
-async fn no_store_middleware(req: Request<axum::body::Body>, next: Next) -> Response {
+/// Decide whether a request to the local control API is allowed.
+///
+/// The API is intentionally unauthenticated, so browser-based attacks are
+/// blocked at the HTTP layer:
+/// - `Host` must be `localhost` or an IP literal (blocks DNS rebinding);
+/// - `Origin`, when present, must match `Host` exactly;
+/// - `Sec-Fetch-Site`, when present, must be `same-origin` or `none`;
+/// - `POST` must use `Content-Type: application/json` (HTML forms and
+///   `no-cors` `text/plain` fetches become non-simple and need a preflight,
+///   which this server never approves).
+///
+/// The bundled dashboard is served from the same origin and sends JSON, so it
+/// keeps working without any CORS headers.
+fn request_allowed(method: &Method, headers: &HeaderMap) -> Result<(), StatusCode> {
+    let host_header = headers
+        .get(header::HOST)
+        .and_then(|v| v.to_str().ok())
+        .map(str::trim)
+        .filter(|h| !h.is_empty() && !h.contains(['/', '\\', '@', ' ']))
+        .ok_or(StatusCode::FORBIDDEN)?;
+    let host_url =
+        url::Url::parse(&format!("http://{host_header}")).map_err(|_| StatusCode::FORBIDDEN)?;
+    let host_raw = host_url.host_str().ok_or(StatusCode::FORBIDDEN)?;
+    // `url::Url::host_str()` keeps the brackets around IPv6 literals.
+    let host = host_raw.trim_start_matches('[').trim_end_matches(']');
+    let host_is_ip = host.parse::<std::net::IpAddr>().is_ok();
+    if !(host_is_ip || host.eq_ignore_ascii_case("localhost")) {
+        return Err(StatusCode::FORBIDDEN);
+    }
+    if let Some(site) = headers.get("sec-fetch-site") {
+        let site = site.to_str().map_err(|_| StatusCode::FORBIDDEN)?;
+        if !site.eq_ignore_ascii_case("same-origin") && !site.eq_ignore_ascii_case("none") {
+            return Err(StatusCode::FORBIDDEN);
+        }
+    }
+    if let Some(origin) = headers.get(header::ORIGIN) {
+        let origin = origin.to_str().map_err(|_| StatusCode::FORBIDDEN)?;
+        let origin_url = url::Url::parse(origin).map_err(|_| StatusCode::FORBIDDEN)?;
+        let origin_host = origin_url.host_str().ok_or(StatusCode::FORBIDDEN)?;
+        let origin_host = origin_host.trim_start_matches('[').trim_end_matches(']');
+        if origin_url.scheme() != "http"
+            || !origin_host.eq_ignore_ascii_case(host)
+            || origin_url.port_or_known_default() != host_url.port_or_known_default()
+            || origin_url.path() != "/"
+            || !origin_url.username().is_empty()
+            || origin_url.password().is_some()
+            || origin_url.query().is_some()
+        {
+            return Err(StatusCode::FORBIDDEN);
+        }
+    }
+    if method == Method::POST {
+        let is_json = headers
+            .get(header::CONTENT_TYPE)
+            .and_then(|v| v.to_str().ok())
+            .map(|ct| {
+                ct.split(';')
+                    .next()
+                    .unwrap_or("")
+                    .trim()
+                    .eq_ignore_ascii_case("application/json")
+            })
+            .unwrap_or(false);
+        if !is_json {
+            return Err(StatusCode::UNSUPPORTED_MEDIA_TYPE);
+        }
+    }
+    Ok(())
+}
+
+fn harden_headers(res: &mut Response) {
+    let headers = res.headers_mut();
+    headers.insert("Cache-Control", HeaderValue::from_static("no-store"));
+    headers.insert(
+        "X-Content-Type-Options",
+        HeaderValue::from_static("nosniff"),
+    );
+    headers.insert("X-Frame-Options", HeaderValue::from_static("DENY"));
+    headers.insert("Referrer-Policy", HeaderValue::from_static("no-referrer"));
+}
+
+async fn guard_middleware(req: Request<axum::body::Body>, next: Next) -> Response {
+    if let Err(status) = request_allowed(req.method(), req.headers()) {
+        let msg = if status == StatusCode::UNSUPPORTED_MEDIA_TYPE {
+            "Content-Type: application/json is required"
+        } else {
+            "forbidden"
+        };
+        let mut res = (status, Json(serde_json::json!({ "error": msg }))).into_response();
+        harden_headers(&mut res);
+        return res;
+    }
     let mut res = next.run(req).await;
-    res.headers_mut()
-        .insert("Cache-Control", HeaderValue::from_static("no-store"));
+    harden_headers(&mut res);
     res
 }
 
@@ -361,7 +447,7 @@ pub fn router(state: Arc<AppState>) -> Router {
         .route("/api/subscriptions/remove", post(api_remove_sub))
         .route("/api/system_proxy", post(api_system_proxy))
         .route("/api/check", post(api_check))
-        .layer(middleware::from_fn(no_store_middleware))
+        .layer(middleware::from_fn(guard_middleware))
         .with_state(state)
 }
 
@@ -371,6 +457,14 @@ pub async fn run_api(state: Arc<AppState>, mut shutdown: watch::Receiver<bool>) 
     let listener = TcpListener::bind(addr)
         .await
         .with_context(|| format!("не удалось занять адрес API {addr}"))?;
+    if !addr.ip().is_loopback() {
+        tracing::warn!(
+            "control API listens on non-loopback address {addr} without authentication; do not expose it to untrusted networks"
+        );
+        println!(
+            "Warning: control API {addr} is reachable from the network and has no authentication."
+        );
+    }
     tracing::info!("панель управления: http://{addr}");
     println!("Панель управления: http://{addr}");
     let app = router(state);
@@ -388,4 +482,127 @@ pub async fn run_api(state: Arc<AppState>, mut shutdown: watch::Receiver<bool>) 
         .await
         .context("ошибка API-сервера")?;
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use axum::http::HeaderName;
+
+    fn headers(pairs: &[(&str, &str)]) -> HeaderMap {
+        let mut map = HeaderMap::new();
+        for (k, v) in pairs {
+            map.insert(
+                HeaderName::from_bytes(k.as_bytes()).unwrap(),
+                HeaderValue::from_str(v).unwrap(),
+            );
+        }
+        map
+    }
+
+    #[test]
+    fn allows_same_origin_dashboard_requests() {
+        let h = headers(&[
+            ("host", "127.0.0.1:9090"),
+            ("origin", "http://127.0.0.1:9090"),
+            ("sec-fetch-site", "same-origin"),
+            ("content-type", "application/json"),
+        ]);
+        assert_eq!(request_allowed(&Method::POST, &h), Ok(()));
+        assert_eq!(request_allowed(&Method::GET, &h), Ok(()));
+    }
+
+    #[test]
+    fn allows_cli_requests_without_origin() {
+        let h = headers(&[
+            ("host", "localhost:9090"),
+            ("content-type", "application/json; charset=utf-8"),
+        ]);
+        assert_eq!(request_allowed(&Method::POST, &h), Ok(()));
+        // LAN IP literal is allowed for users who intentionally bind the API to LAN.
+        let lan = headers(&[("host", "192.168.1.20:9090")]);
+        assert_eq!(request_allowed(&Method::GET, &lan), Ok(()));
+        let v6 = headers(&[("host", "[::1]:9090")]);
+        assert_eq!(request_allowed(&Method::GET, &v6), Ok(()));
+    }
+
+    #[test]
+    fn blocks_cross_site_simple_posts_without_origin() {
+        // An HTML form or fetch(no-cors) can only send text/plain, multipart or urlencoded.
+        for ct in [
+            "text/plain",
+            "text/plain;charset=UTF-8",
+            "application/x-www-form-urlencoded",
+            "multipart/form-data; boundary=x",
+        ] {
+            let h = headers(&[("host", "127.0.0.1:9090"), ("content-type", ct)]);
+            assert_eq!(
+                request_allowed(&Method::POST, &h),
+                Err(StatusCode::UNSUPPORTED_MEDIA_TYPE),
+                "content-type {ct}"
+            );
+        }
+        // Missing Content-Type is rejected too.
+        let h = headers(&[("host", "127.0.0.1:9090")]);
+        assert_eq!(
+            request_allowed(&Method::POST, &h),
+            Err(StatusCode::UNSUPPORTED_MEDIA_TYPE)
+        );
+    }
+
+    #[test]
+    fn blocks_cross_origin_and_cross_site_requests() {
+        let h = headers(&[
+            ("host", "127.0.0.1:9090"),
+            ("origin", "https://evil.example"),
+            ("content-type", "application/json"),
+        ]);
+        assert_eq!(
+            request_allowed(&Method::POST, &h),
+            Err(StatusCode::FORBIDDEN)
+        );
+
+        let h = headers(&[
+            ("host", "127.0.0.1:9090"),
+            ("origin", "http://127.0.0.1:9091"),
+            ("content-type", "application/json"),
+        ]);
+        assert_eq!(
+            request_allowed(&Method::POST, &h),
+            Err(StatusCode::FORBIDDEN)
+        );
+
+        let h = headers(&[("host", "127.0.0.1:9090"), ("sec-fetch-site", "cross-site")]);
+        assert_eq!(
+            request_allowed(&Method::GET, &h),
+            Err(StatusCode::FORBIDDEN)
+        );
+
+        let h = headers(&[
+            ("host", "127.0.0.1:9090"),
+            ("origin", "null"),
+            ("content-type", "application/json"),
+        ]);
+        assert_eq!(
+            request_allowed(&Method::POST, &h),
+            Err(StatusCode::FORBIDDEN)
+        );
+    }
+
+    #[test]
+    fn blocks_dns_rebinding_hosts() {
+        for host in ["evil.example:9090", "127.0.0.1.evil.example"] {
+            let h = headers(&[("host", host)]);
+            assert_eq!(
+                request_allowed(&Method::GET, &h),
+                Err(StatusCode::FORBIDDEN),
+                "host {host}"
+            );
+        }
+        let missing = HeaderMap::new();
+        assert_eq!(
+            request_allowed(&Method::GET, &missing),
+            Err(StatusCode::FORBIDDEN)
+        );
+    }
 }

@@ -12,7 +12,9 @@ use hkdf::Hkdf;
 use rand::{Rng, RngCore};
 use sha1::Sha1;
 use sha2::Digest;
+use std::collections::HashMap;
 use std::io;
+use std::sync::{Mutex, OnceLock};
 use std::time::{SystemTime, UNIX_EPOCH};
 use tokio::io::{
     AsyncRead, AsyncReadExt, AsyncWrite, AsyncWriteExt, DuplexStream, ReadHalf, WriteHalf,
@@ -23,6 +25,43 @@ const TAG_LEN: usize = 16;
 const V2_CONTEXT: &str = "shadowsocks 2022 session subkey";
 const V2_TIMESTAMP_MAX_DIFF: u64 = 30;
 const V2_MAX_PADDING: usize = 900;
+/// How long an accepted stream salt is remembered for replay detection.
+const REPLAY_TTL_SECS: u64 = 600;
+const REPLAY_MAX_ENTRIES: usize = 32_768;
+
+fn replay_cache() -> &'static Mutex<HashMap<Vec<u8>, u64>> {
+    static CACHE: OnceLock<Mutex<HashMap<Vec<u8>, u64>>> = OnceLock::new();
+    CACHE.get_or_init(|| Mutex::new(HashMap::new()))
+}
+
+/// Remember an authenticated stream salt; returns `false` if the same salt was
+/// already accepted recently (a replay). It is called only after the first
+/// frame authenticates, so unauthenticated peers cannot fill the cache.
+fn accept_fresh_salt(method: &Method, salt: &[u8]) -> bool {
+    let now = now_unix();
+    let mut key = Vec::with_capacity(1 + method.key.len() + salt.len());
+    key.push(match method.kind {
+        Kind::Plain => 0,
+        Kind::Legacy => 1,
+        Kind::V2 => 2,
+    });
+    key.extend_from_slice(&method.key);
+    key.extend_from_slice(salt);
+    let mut cache = replay_cache().lock().unwrap_or_else(|p| p.into_inner());
+    if cache.len() >= REPLAY_MAX_ENTRIES {
+        cache.retain(|_, seen| now.saturating_sub(*seen) < REPLAY_TTL_SECS);
+        if cache.len() >= REPLAY_MAX_ENTRIES {
+            return false;
+        }
+    }
+    if let Some(seen) = cache.get(&key) {
+        if now.saturating_sub(*seen) < REPLAY_TTL_SECS {
+            return false;
+        }
+    }
+    cache.insert(key, now);
+    true
+}
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Kind {
@@ -561,6 +600,9 @@ pub async fn accept(stream: BoxStream, server: &ServerConfig) -> Result<Accepted
                     bail!("не удалось разобрать адрес назначения Shadowsocks");
                 }
             };
+            if !accept_fresh_salt(&method, &salt) {
+                bail!("Shadowsocks: повторный salt потока (replay)");
+            }
             let leftover = buf[used..].to_vec();
             let mut resp_salt = vec![0u8; method.salt_len];
             rand::thread_rng().fill_bytes(&mut resp_salt);
@@ -609,6 +651,9 @@ pub async fn accept(stream: BoxStream, server: &ServerConfig) -> Result<Accepted
             let mut payload = vec![0u8; data_len + TAG_LEN];
             stream.read_exact(&mut payload).await?;
             let plain = dec.decrypt(&payload)?;
+            if !accept_fresh_salt(&method, &request_salt) {
+                bail!("Shadowsocks-2022: повторный salt потока (replay)");
+            }
             if plain.len() < 3 {
                 bail!("SS-2022: слишком короткий заголовок запроса");
             }
@@ -686,5 +731,28 @@ mod tests {
         let k2 = subkey_for(&method, &[1u8; 16]).unwrap();
         assert_eq!(k1, k2);
         assert_eq!(k1.len(), 16);
+    }
+
+    #[test]
+    fn replay_cache_rejects_duplicate_salts() {
+        let method = Method {
+            kind: Kind::V2,
+            cipher_kind: CipherKind::Aes128Gcm,
+            key: vec![3u8; 16],
+            salt_len: 16,
+        };
+        let mut salt = [0u8; 16];
+        rand::thread_rng().fill_bytes(&mut salt);
+        assert!(accept_fresh_salt(&method, &salt));
+        assert!(!accept_fresh_salt(&method, &salt));
+        let mut other_salt = salt;
+        other_salt[0] ^= 0xff;
+        assert!(accept_fresh_salt(&method, &other_salt));
+        // The same salt under another key (another inbound) is a different scope.
+        let other_key = Method {
+            key: vec![4u8; 16],
+            ..method.clone()
+        };
+        assert!(accept_fresh_salt(&other_key, &salt));
     }
 }

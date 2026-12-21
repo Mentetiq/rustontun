@@ -36,14 +36,23 @@ fn decode_chunked(mut data: &[u8]) -> Result<Vec<u8>> {
         if size == 0 {
             break;
         }
-        if data.len() < size + 2 {
-            bail!("chunked: unexpected end of data");
-        }
-        out.extend_from_slice(&data[..size]);
-        data = &data[size + 2..];
-        if out.len() > MAX_BODY {
+        // Check the bound before touching the slice or growing `out`: a huge
+        // chunk size from a malicious subscription server must be an error,
+        // not an overflow/panic or an allocation spike.
+        if size > MAX_BODY.saturating_sub(out.len()) {
             bail!("response is too large");
         }
+        let needed = size
+            .checked_add(2)
+            .ok_or_else(|| anyhow!("chunked: invalid chunk size"))?;
+        if data.len() < needed {
+            bail!("chunked: unexpected end of data");
+        }
+        if &data[size..needed] != b"\r\n" {
+            bail!("chunked: missing CRLF after chunk");
+        }
+        out.extend_from_slice(&data[..size]);
+        data = &data[needed..];
     }
     Ok(out)
 }
@@ -222,7 +231,38 @@ async fn http_get_once(
     parse_response(&raw)
 }
 
+fn same_origin(a: &Url, b: &Url) -> bool {
+    a.scheme().eq_ignore_ascii_case(b.scheme())
+        && a.host_str()
+            .zip(b.host_str())
+            .map(|(x, y)| x.eq_ignore_ascii_case(y))
+            .unwrap_or(false)
+        && a.port_or_known_default() == b.port_or_known_default()
+}
+
+/// Resolve a redirect target and report whether the origin changed.
+/// Refuses HTTPS -> HTTP downgrades and non-HTTP(S) schemes.
+fn next_redirect(current: &Url, location: &str) -> Result<(Url, bool)> {
+    let next = current
+        .join(location)
+        .with_context(|| format!("invalid redirect “{location}”"))?;
+    match next.scheme() {
+        "http" | "https" => {}
+        other => bail!("redirect to unsupported scheme “{other}”"),
+    }
+    if current.scheme() == "https" && next.scheme() != "https" {
+        bail!("refusing to follow an HTTPS redirect to an insecure URL");
+    }
+    let cross_origin = !same_origin(current, &next);
+    Ok((next, cross_origin))
+}
+
 /// Perform an HTTP(S) GET request directly (no proxy), following redirects.
+///
+/// Extra headers (such as the HWID headers) are only sent to the original
+/// origin: a cross-origin redirect drops them so a provider cannot bounce
+/// `x-hwid` to a third party, and HTTPS -> HTTP redirects are refused so the
+/// subscription path/token is never disclosed in clear text.
 pub async fn http_get(
     url: &str,
     user_agent: &str,
@@ -230,18 +270,21 @@ pub async fn http_get(
     timeout: Duration,
 ) -> Result<HttpResponse> {
     let mut current = Url::parse(url).with_context(|| format!("invalid URL “{url}”"))?;
+    let mut headers = extra_headers.to_vec();
     for _ in 0..6 {
         let resp = tokio::time::timeout(
             timeout,
-            http_get_once(&current, user_agent, extra_headers, timeout),
+            http_get_once(&current, user_agent, &headers, timeout),
         )
         .await
         .map_err(|_| anyhow!("request to {current} timed out"))??;
         if matches!(resp.status, 301 | 302 | 303 | 307 | 308) {
             if let Some(loc) = resp.headers.get("location") {
-                current = current
-                    .join(loc)
-                    .with_context(|| format!("invalid redirect “{loc}”"))?;
+                let (next, cross_origin) = next_redirect(&current, loc)?;
+                if cross_origin {
+                    headers.clear();
+                }
+                current = next;
                 continue;
             }
         }
@@ -445,4 +488,107 @@ pub async fn check_external_ip(
         bail!("IP check service returned an empty response");
     }
     Ok(text.chars().take(200).collect())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn chunked_decoder_handles_valid_and_hostile_input() {
+        assert_eq!(
+            decode_chunked(b"5\r\nhello\r\n6;ext=1\r\n world\r\n0\r\n\r\n").unwrap(),
+            b"hello world"
+        );
+        // A huge chunk size must be rejected instead of overflowing or allocating.
+        assert!(decode_chunked(b"ffffffffffffffff\r\n").is_err());
+        assert!(decode_chunked(b"ffffffff\r\n").is_err());
+        // Truncated payload and missing CRLF are errors.
+        assert!(decode_chunked(b"5\r\nhel").is_err());
+        assert!(decode_chunked(b"5\r\nhelloXX0\r\n\r\n").is_err());
+    }
+
+    #[test]
+    fn redirect_policy_rejects_downgrade_and_detects_cross_origin() {
+        let https = Url::parse("https://sub.example.com/path").unwrap();
+        let (next, cross) = next_redirect(&https, "/other").unwrap();
+        assert!(!cross);
+        assert_eq!(next.as_str(), "https://sub.example.com/other");
+
+        let (next, cross) = next_redirect(&https, "https://cdn.example.net/x").unwrap();
+        assert!(cross);
+        assert_eq!(next.as_str(), "https://cdn.example.net/x");
+
+        // Same host but a different port is a different origin.
+        let http = Url::parse("http://127.0.0.1:8080/").unwrap();
+        let (_, cross) = next_redirect(&http, "http://127.0.0.1:9090/").unwrap();
+        assert!(cross);
+
+        assert!(next_redirect(&https, "http://sub.example.com/path").is_err());
+        assert!(next_redirect(&https, "file:///etc/passwd").is_err());
+    }
+
+    #[tokio::test]
+    async fn cross_origin_redirect_drops_hwid_headers() {
+        use tokio::io::{AsyncReadExt, AsyncWriteExt};
+        use tokio::net::TcpListener;
+
+        async fn read_request(stream: &mut tokio::net::TcpStream) -> String {
+            let mut buf = Vec::new();
+            let mut tmp = [0u8; 1024];
+            loop {
+                let n = stream.read(&mut tmp).await.unwrap();
+                if n == 0 {
+                    break;
+                }
+                buf.extend_from_slice(&tmp[..n]);
+                if buf.windows(4).any(|w| w == b"\r\n\r\n") {
+                    break;
+                }
+            }
+            String::from_utf8_lossy(&buf).to_string()
+        }
+
+        let target = TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let target_addr = target.local_addr().unwrap();
+        let target_task = tokio::spawn(async move {
+            let (mut s, _) = target.accept().await.unwrap();
+            let req = read_request(&mut s).await;
+            s.write_all(b"HTTP/1.1 200 OK\r\nContent-Length: 2\r\nConnection: close\r\n\r\nok")
+                .await
+                .unwrap();
+            s.flush().await.unwrap();
+            req
+        });
+
+        let origin = TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let origin_addr = origin.local_addr().unwrap();
+        let origin_task = tokio::spawn(async move {
+            let (mut s, _) = origin.accept().await.unwrap();
+            let req = read_request(&mut s).await;
+            let resp = format!(
+                "HTTP/1.1 302 Found\r\nLocation: http://{target_addr}/sub\r\nContent-Length: 0\r\nConnection: close\r\n\r\n"
+            );
+            s.write_all(resp.as_bytes()).await.unwrap();
+            s.flush().await.unwrap();
+            req
+        });
+
+        let headers = vec![("x-hwid".to_string(), "device-123".to_string())];
+        let resp = http_get(
+            &format!("http://{origin_addr}/sub"),
+            "test-agent",
+            &headers,
+            Duration::from_secs(5),
+        )
+        .await
+        .unwrap();
+        assert_eq!(resp.status, 200);
+        assert_eq!(resp.body, b"ok");
+
+        let origin_req = origin_task.await.unwrap().to_ascii_lowercase();
+        let target_req = target_task.await.unwrap().to_ascii_lowercase();
+        assert!(origin_req.contains("x-hwid: device-123"));
+        assert!(!target_req.contains("x-hwid"));
+    }
 }

@@ -4,6 +4,7 @@ pub mod api;
 pub mod autostart;
 pub mod config;
 pub mod fetch;
+pub mod fsutil;
 pub mod inbound;
 pub mod link;
 pub mod model;

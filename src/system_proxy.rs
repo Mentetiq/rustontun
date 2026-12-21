@@ -258,7 +258,7 @@ mod imp {
                 let _ = std::fs::create_dir_all(parent);
             }
             let json = serde_json::to_vec_pretty(&backup)?;
-            std::fs::write(backup_path, json)
+            crate::fsutil::write_private(backup_path, &json)
                 .with_context(|| format!("failed to save backup {}", backup_path.display()))?;
         }
         set_dword(&key, "ProxyEnable", 1)?;
@@ -476,7 +476,7 @@ mod cli_proxy {
                 let _ = std::fs::create_dir_all(parent);
             }
             let json = serde_json::to_vec_pretty(&GsettingsBackup { entries })?;
-            std::fs::write(backup_path, json)
+            crate::fsutil::write_private(backup_path, &json)
                 .with_context(|| format!("failed to save backup {}", backup_path.display()))?;
         }
         let port_s = port.to_string();
@@ -668,7 +668,7 @@ mod cli_proxy {
                 let _ = std::fs::create_dir_all(parent);
             }
             let json = serde_json::to_vec_pretty(&MacBackup { services: backups })?;
-            std::fs::write(backup_path, json)
+            crate::fsutil::write_private(backup_path, &json)
                 .with_context(|| format!("failed to save backup {}", backup_path.display()))?;
         }
         let port_s = port.to_string();

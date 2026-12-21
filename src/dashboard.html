@@ -412,8 +412,9 @@
 
 <script>
 (() => {
-  const params = new URLSearchParams(location.search);
-  const API = (params.get('api') || '').replace(/\/$/, '');
+  // Always talk to the origin that served this page: never accept an `api=`
+  // query override, or a crafted link could point the dashboard at another host.
+  const API = '';
   const $ = (id) => document.getElementById(id);
   let state = null;
   let busy = { power: false, ping: false, refresh: false, sub: false, check: false };

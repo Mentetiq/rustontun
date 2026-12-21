@@ -5,6 +5,7 @@ use crate::model::{Protocol, ServerConfig};
 use crate::net::{read_addr, BoxStream, TargetAddr};
 use anyhow::{bail, Context};
 use sha2::{Digest, Sha224};
+use subtle::ConstantTimeEq;
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 
 pub fn password_hash_hex(password: &str) -> String {
@@ -45,7 +46,10 @@ pub async fn accept(stream: &mut BoxStream, users: &[String]) -> Result<Accepted
     let hash = std::str::from_utf8(&hash)
         .context("Trojan: пароль не ASCII")?
         .to_ascii_lowercase();
-    let authorized = users.iter().any(|p| password_hash_hex(p) == hash);
+    let authorized = users.iter().any(|p| {
+        let expected = password_hash_hex(p);
+        bool::from(expected.as_bytes().ct_eq(hash.as_bytes()))
+    });
     if !authorized {
         bail!("Trojan: неверный пароль");
     }

@@ -61,7 +61,7 @@ struct RunArgs {
     /// Адрес веб-панели и API (или "off", чтобы отключить)
     #[arg(long)]
     api: Option<String>,
-    /// Включить системный прокси Windows при запуске
+    /// Включить системный прокси ОС при запуске
     #[arg(long)]
     system_proxy: bool,
     /// Не обновлять подписки при запуске (использовать кэш)
@@ -175,12 +175,12 @@ async fn run_command(args: RunArgs) -> Result<()> {
                 state
                     .system_proxy_active
                     .store(true, std::sync::atomic::Ordering::Relaxed);
-                println!("Системный прокси Windows включён → {proxy_server}");
+                println!("Системный прокси включён → {proxy_server}");
             }
             Err(e) => eprintln!("Не удалось включить системный прокси: {e:#}"),
         }
     } else if state.config.system_proxy {
-        eprintln!("Системный прокси поддерживается только в Windows — пропущено");
+        eprintln!("Системный прокси недоступен на этой платформе — пропущено");
     }
 
     let (shutdown_tx, shutdown_rx) = watch::channel(false);

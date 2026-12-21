@@ -163,9 +163,10 @@ scripts/          Xray interop checks, UI/i18n generators, banner.html
 
 ## { Security & limits }
 
-- **Local API is same-origin only.** The `rtun` dashboard/API (`127.0.0.1:9090`) has no authentication and sends **no CORS headers**, so arbitrary websites cannot read or change tunnel state through your browser. Keep it bound to localhost and never expose it to the network.
+- **Local API: no authentication, same-origin browser access only.** The `rtun` dashboard/API (`127.0.0.1:9090`) sends **no CORS headers**, rejects foreign `Origin` / `Sec-Fetch-Site` and non-IP, non-`localhost` `Host` headers (DNS rebinding), and requires `Content-Type: application/json` for `POST` requests — so arbitrary websites cannot read or change tunnel state through your browser. Keep it bound to localhost and never expose it to the network; `rtun` warns when `api` is not a loopback address.
+- **Subscription fetches are hardened.** Cross-origin redirects drop HWID/device headers, HTTPS→HTTP redirects are refused, and malformed chunked responses are rejected instead of crashing the client.
 - **Local proxy has no authentication.** SOCKS5/HTTP listens on `127.0.0.1:1080` by default; enable **Allow LAN connections** only on networks you trust.
-- **Secrets are stored in clear text** in `%APPDATA%\RustonTun\cache.json` (subscription links and keys).
+- **Secrets are stored in clear text, but private on disk.** `cache.json` (subscription URLs/tokens, UUIDs and passwords), `prefs.json` and `device_id` live under the per-user data directory listed above; files created by the app get mode `0600` on Unix and the GUI data directory is `0700`. Links with `allowInsecure=1` disable certificate validation for that server — prefer TLS/REALITY or `pinSHA256` for Hysteria2.
 - **Honest limitations:** no TUN mode, per-app split tunnelling or Fake DNS (shown as unavailable in settings); TCP proxying only, no UDP over SOCKS5; VLESS/REALITY uses its own TLS 1.3 ClientHello rather than a byte-identical browser fingerprint; Hysteria2 has no UDP relay or port hopping; provider nodes can be temporarily dead — such servers are shown with an error badge and reason instead of a fake low ping.
 - **Third-party licenses:** Onest and IBM Plex Mono fonts — SIL OFL 1.1 (see `assets/fonts/`); flags — flagcdn.com; project code — MIT.
 

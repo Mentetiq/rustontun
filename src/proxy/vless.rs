@@ -4,6 +4,7 @@ use super::{vision, Result};
 use crate::model::{Protocol, ServerConfig};
 use crate::net::{BoxStream, TargetAddr};
 use anyhow::{anyhow, bail};
+use subtle::ConstantTimeEq;
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use uuid::Uuid;
 
@@ -218,9 +219,11 @@ pub async fn accept(stream: BoxStream, users: &[String]) -> Result<(Accepted, Bo
         stream.read_exact(&mut addons).await?;
         flow = decode_flow_addons(&addons).unwrap_or_default();
     }
-    let authorized = users
-        .iter()
-        .any(|u| parse_uuid(u).map(|b| b == uuid).unwrap_or(false));
+    let authorized = users.iter().any(|u| {
+        parse_uuid(u)
+            .map(|b| bool::from(b.as_slice().ct_eq(uuid.as_slice())))
+            .unwrap_or(false)
+    });
     if !authorized {
         bail!("VLESS: неизвестный UUID клиента");
     }

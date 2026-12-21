@@ -170,6 +170,7 @@ impl AppState {
         // Load cache (servers, subscriptions, selection).
         let mut sources: Vec<String> = state.config.subscriptions.clone();
         let mut links: Vec<String> = state.config.links.clone();
+        crate::fsutil::restrict_permissions(&state.cache_path);
         if let Ok(bytes) = std::fs::read(&state.cache_path) {
             if let Ok(cache) = serde_json::from_slice::<ServerCache>(&bytes) {
                 *state.servers.write().unwrap() = cache.servers;
@@ -222,10 +223,7 @@ impl AppState {
             let _ = std::fs::create_dir_all(parent);
         }
         if let Ok(json) = serde_json::to_vec_pretty(&cache) {
-            let tmp = self.cache_path.with_extension("json.tmp");
-            if std::fs::write(&tmp, &json).is_ok() {
-                let _ = std::fs::rename(&tmp, &self.cache_path);
-            }
+            let _ = crate::fsutil::write_private_atomic(&self.cache_path, &json);
         }
     }
 

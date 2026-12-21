@@ -7,6 +7,7 @@
 use crate::flags;
 use rustonos_tunnel::autostart;
 use rustonos_tunnel::config::ClientConfig;
+use rustonos_tunnel::fsutil;
 use rustonos_tunnel::inbound;
 use rustonos_tunnel::link::{parse_link, LinkError};
 use rustonos_tunnel::model::{Protocol, Security, ServerConfig};
@@ -314,6 +315,7 @@ fn pick_port(preferred: u16, bind_all: bool) -> u16 {
 /// Stable per-install HWID (sent to HWID-aware subscription panels).
 fn load_or_create_device_id(dir: &std::path::Path) -> String {
     let path = dir.join("device_id");
+    fsutil::restrict_permissions(&path);
     if let Ok(text) = std::fs::read_to_string(&path) {
         let id = text.trim();
         let valid = (10..=64).contains(&id.len())
@@ -325,7 +327,7 @@ fn load_or_create_device_id(dir: &std::path::Path) -> String {
         }
     }
     let id = uuid::Uuid::new_v4().to_string();
-    let _ = std::fs::write(&path, &id);
+    let _ = fsutil::write_private(&path, id.as_bytes());
     id
 }
 
@@ -588,6 +590,7 @@ impl Backend {
 
         let dir = app_data_dir();
         let _ = std::fs::create_dir_all(&dir);
+        fsutil::restrict_dir_permissions(&dir);
         let backup_path = dir.join("system_proxy_backup.json");
         let logs: Logs = Arc::new(Mutex::new(VecDeque::new()));
         let ui_error: Arc<Mutex<Option<UiMessage>>> = Arc::new(Mutex::new(None));
@@ -605,6 +608,7 @@ impl Backend {
         }
 
         let prefs_path = dir.join("prefs.json");
+        fsutil::restrict_permissions(&prefs_path);
         let mut prefs: Prefs = std::fs::read(&prefs_path)
             .ok()
             .and_then(|b| {
@@ -744,7 +748,7 @@ impl Backend {
     fn save_prefs(&self) {
         let prefs = self.prefs.lock().unwrap().clone();
         if let Ok(json) = serde_json::to_vec_pretty(&prefs) {
-            let _ = std::fs::write(&self.prefs_path, json);
+            let _ = fsutil::write_private_atomic(&self.prefs_path, &json);
         }
     }
 
