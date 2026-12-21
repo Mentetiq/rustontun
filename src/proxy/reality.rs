@@ -1005,7 +1005,9 @@ mod tests {
             client_pub_check.as_bytes()
         );
 
-        let server_secret = StaticSecret::random_from_rng(rand::thread_rng());
+        let mut server_seed = [0u8; 32];
+        rand::thread_rng().fill_bytes(&mut server_seed);
+        let server_secret = StaticSecret::from(server_seed);
         let server_pub = X25519PublicKey::from(&server_secret);
         let (hs, random, sealed_sid, auth_key) = build_client_hello_with_secret(
             "example.com",
