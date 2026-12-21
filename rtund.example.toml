@@ -1,0 +1,60 @@
+# RustonTun — пример конфигурации сервера (rtund)
+# Запуск: rtund run --config rtund.toml
+# Несколько входящих можно поднять на разных портах одного процесса.
+
+# --- VLESS + TLS (TCP) -------------------------------------------------------
+[[inbounds]]
+name = "vless-tls"
+listen = "0.0.0.0:443"
+protocol = "vless"
+# UUID клиентов (можно несколько). Сгенерировать: rtun uuid не нужен —
+# подойдёт любой UUID v4, например из `uuidgen` или PowerShell [guid]::NewGuid().
+users = [
+  "11111111-2222-3333-4444-555555555555",
+]
+# TLS-сертификат и ключ в PEM (Let's Encrypt / self-signed для тестов).
+# Уберите обе строки, чтобы поднять VLESS без TLS (не рекомендуется).
+tls_cert = "certs/fullchain.pem"
+tls_key = "certs/privkey.pem"
+
+# --- VLESS + WebSocket + TLS -------------------------------------------------
+[[inbounds]]
+name = "vless-ws"
+listen = "0.0.0.0:8444"
+protocol = "vless"
+transport = "ws"
+ws_path = "/ws"
+users = ["11111111-2222-3333-4444-555555555555"]
+tls_cert = "certs/fullchain.pem"
+tls_key = "certs/privkey.pem"
+
+# --- Trojan + TLS ------------------------------------------------------------
+[[inbounds]]
+name = "trojan"
+listen = "0.0.0.0:8443"
+protocol = "trojan"
+users = [
+  "very-strong-password",
+]
+tls_cert = "certs/fullchain.pem"
+tls_key = "certs/privkey.pem"
+
+# --- Shadowsocks AEAD-2022 (TCP) --------------------------------------------
+[[inbounds]]
+name = "ss-2022"
+listen = "0.0.0.0:8388"
+protocol = "shadowsocks"
+method = "2022-blake3-aes-128-gcm"
+# Ключ для 2022-blake3-aes-128-gcm: `openssl rand -base64 16`
+# Для aes-256-gcm / chacha20-poly1305: `openssl rand -base64 32`
+users = [
+  "REPLACE_WITH_BASE64_16_BYTES_KEY",
+]
+
+# --- Shadowsocks классический AEAD ------------------------------------------
+[[inbounds]]
+name = "ss-legacy"
+listen = "0.0.0.0:8389"
+protocol = "shadowsocks"
+method = "chacha20-ietf-poly1305"
+users = ["ordinary-password"]

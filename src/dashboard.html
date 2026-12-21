@@ -1,0 +1,739 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>RustonTun — RustonOS</title>
+<style>
+  :root {
+    --bg: #0b0c0f;
+    --surface: #14161b;
+    --surface-2: #1b1e25;
+    --surface-3: #232732;
+    --border: rgba(255, 255, 255, .07);
+    --border-strong: rgba(255, 255, 255, .13);
+    --text: #f5f1ea;
+    --muted: #98a0ae;
+    --dim: #6c7382;
+    --accent: #ff7a3d;
+    --accent-2: #ffb057;
+    --accent-soft: rgba(255, 122, 61, .14);
+    --ok: #46d68b;
+    --warn: #ffc857;
+    --bad: #ff6464;
+    --radius: 18px;
+    --mono: ui-monospace, "Cascadia Code", "JetBrains Mono", Consolas, monospace;
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; padding: 0; }
+  body {
+    min-height: 100vh;
+    color: var(--text);
+    font-family: "Segoe UI Variable Text", "Segoe UI", system-ui, -apple-system, Roboto, sans-serif;
+    background:
+      radial-gradient(1100px 600px at -10% -20%, rgba(255, 122, 61, .16), transparent 60%),
+      radial-gradient(900px 600px at 110% 10%, rgba(79, 125, 255, .10), transparent 55%),
+      radial-gradient(800px 500px at 50% 120%, rgba(255, 176, 87, .06), transparent 60%),
+      var(--bg);
+    background-attachment: fixed;
+    -webkit-font-smoothing: antialiased;
+  }
+  ::selection { background: rgba(255, 122, 61, .35); }
+  button, input { font: inherit; color: inherit; }
+  button { cursor: pointer; }
+
+  .shell { max-width: 1240px; margin: 0 auto; padding: 22px 22px 48px; }
+
+  header.top {
+    display: flex; align-items: center; justify-content: space-between; gap: 16px;
+    padding: 6px 4px 22px;
+  }
+  .brand { display: flex; align-items: center; gap: 12px; min-width: 0; }
+  .logo {
+    width: 42px; height: 42px; border-radius: 13px; flex: 0 0 auto;
+    background: linear-gradient(145deg, #ff8a4d, #ff5f2e 70%);
+    display: grid; place-items: center;
+    box-shadow: 0 8px 26px rgba(255, 110, 50, .35), inset 0 1px 0 rgba(255,255,255,.35);
+  }
+  .brand h1 { font-size: 19px; margin: 0; letter-spacing: .2px; font-weight: 700; }
+  .brand small { display: block; color: var(--muted); font-size: 12px; margin-top: 1px; letter-spacing: .2px; }
+  .top-meta { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; justify-content: flex-end; }
+  .pill {
+    display: inline-flex; align-items: center; gap: 7px;
+    padding: 7px 12px; border-radius: 999px; font-size: 12px; color: var(--muted);
+    background: rgba(255,255,255,.04); border: 1px solid var(--border); white-space: nowrap;
+  }
+  .pill b { color: var(--text); font-weight: 600; }
+  .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--dim); flex: 0 0 auto; }
+  .dot.on { background: var(--ok); box-shadow: 0 0 0 4px rgba(70, 214, 139, .16); animation: breathe 2.2s ease-in-out infinite; }
+  @keyframes breathe { 50% { box-shadow: 0 0 0 7px rgba(70, 214, 139, .05); } }
+
+  .layout { display: grid; grid-template-columns: minmax(0, 1.08fr) minmax(0, .92fr); gap: 18px; align-items: start; }
+  .col { display: grid; gap: 18px; min-width: 0; }
+  .card {
+    background: linear-gradient(180deg, rgba(255,255,255,.025), transparent 40%), var(--surface);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    box-shadow: 0 18px 50px rgba(0,0,0,.28);
+    overflow: hidden;
+  }
+  .card-pad { padding: 20px; }
+  .card-title {
+    display: flex; align-items: center; justify-content: space-between; gap: 10px;
+    padding: 16px 20px 0;
+  }
+  .card-title h2 { margin: 0; font-size: 14px; font-weight: 650; letter-spacing: .3px; color: var(--muted); text-transform: uppercase; }
+  .hint { color: var(--dim); font-size: 12px; }
+
+  /* Hero / power */
+  .hero { padding: 22px 22px 20px; position: relative; }
+  .hero::after {
+    content: ""; position: absolute; inset: -40% -20% auto auto; width: 340px; height: 340px;
+    background: radial-gradient(circle, rgba(255,122,61,.16), transparent 65%);
+    opacity: 0; transition: opacity .6s ease; pointer-events: none;
+  }
+  body.connected .hero::after { opacity: 1; }
+  .hero-main { display: flex; align-items: center; gap: 18px; position: relative; z-index: 1; }
+  .orb { width: 62px; height: 62px; border-radius: 50%; display: grid; place-items: center; flex: 0 0 auto; position: relative; }
+  .orb::before {
+    content: ""; position: absolute; inset: 0; border-radius: 50%;
+    border: 1.5px dashed rgba(255,255,255,.16);
+    animation: spin 18s linear infinite; opacity: .6;
+  }
+  .orb-core {
+    width: 46px; height: 46px; border-radius: 50%;
+    background: radial-gradient(circle at 35% 30%, #3a3f4c, #1c1f27);
+    border: 1px solid var(--border-strong); display: grid; place-items: center;
+    transition: all .4s ease;
+  }
+  body.connected .orb-core {
+    background: radial-gradient(circle at 35% 30%, #ffd08a, #ff6d33 70%);
+    box-shadow: 0 0 24px rgba(255, 122, 61, .6);
+    border-color: rgba(255,255,255,.4);
+  }
+  body.connected .orb::before { border-color: rgba(255, 150, 90, .45); animation-duration: 9s; }
+  @keyframes spin { to { transform: rotate(360deg); } }
+  .status-text { min-width: 0; flex: 1 1 auto; }
+  .status-text .state { font-size: 21px; font-weight: 700; letter-spacing: .1px; line-height: 1.15; }
+  .status-text .sub { margin-top: 5px; color: var(--muted); font-size: 13px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .status-text .sub b { color: var(--text); font-weight: 600; }
+
+  .power {
+    flex: 0 0 auto; border: 0; border-radius: 14px; padding: 14px 20px; min-width: 156px;
+    font-weight: 700; font-size: 14px; letter-spacing: .2px; color: #1a0d06;
+    background: linear-gradient(135deg, #ffb057, #ff6a2f);
+    box-shadow: 0 10px 26px rgba(255, 110, 50, .32), inset 0 1px 0 rgba(255,255,255,.4);
+    transition: transform .15s ease, box-shadow .2s ease, filter .2s ease;
+  }
+  .power:hover:not(:disabled) { transform: translateY(-1px); box-shadow: 0 14px 30px rgba(255, 110, 50, .42); }
+  .power:active:not(:disabled) { transform: translateY(0) scale(.985); }
+  .power:disabled { opacity: .45; cursor: not-allowed; filter: grayscale(.3); }
+  body.connected .power {
+    color: var(--text); background: rgba(255,255,255,.06);
+    border: 1px solid var(--border-strong); box-shadow: none;
+  }
+  body.connected .power:hover:not(:disabled) { background: rgba(255, 100, 100, .14); border-color: rgba(255, 100, 100, .4); box-shadow: 0 8px 24px rgba(255, 90, 90, .14); }
+  .power.busy { position: relative; color: transparent !important; pointer-events: none; }
+  .power.busy::after {
+    content: ""; position: absolute; inset: 0; margin: auto; width: 18px; height: 18px; border-radius: 50%;
+    border: 2px solid rgba(255,255,255,.35); border-top-color: #fff; animation: spin .7s linear infinite;
+  }
+
+  .hero-meta { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-top: 18px; position: relative; z-index: 1; }
+  .meta-box {
+    background: rgba(255,255,255,.03); border: 1px solid var(--border); border-radius: 13px; padding: 11px 13px; min-width: 0;
+  }
+  .meta-box .k { font-size: 11px; text-transform: uppercase; letter-spacing: .5px; color: var(--dim); }
+  .meta-box .v { margin-top: 4px; font-size: 14px; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .meta-box .v.mono { font-family: var(--mono); font-size: 13px; font-weight: 500; }
+  .ip-row { display: flex; align-items: center; gap: 6px; }
+  .ip-row .v { flex: 1 1 auto; }
+  .icon-btn {
+    background: rgba(255,255,255,.05); border: 1px solid var(--border); color: var(--muted);
+    width: 26px; height: 26px; border-radius: 8px; display: grid; place-items: center; flex: 0 0 auto;
+    transition: all .15s ease; padding: 0;
+  }
+  .icon-btn:hover:not(:disabled) { color: var(--text); border-color: var(--border-strong); background: rgba(255,255,255,.09); }
+  .icon-btn:disabled { opacity: .4; cursor: not-allowed; }
+  .icon-btn.spin svg { animation: spin .8s linear infinite; }
+
+  .toggles { display: flex; gap: 10px; margin-top: 10px; flex-wrap: wrap; }
+  .switch {
+    display: inline-flex; align-items: center; gap: 9px; padding: 9px 12px; border-radius: 11px;
+    background: rgba(255,255,255,.03); border: 1px solid var(--border); font-size: 13px; color: var(--muted);
+    user-select: none; cursor: pointer; transition: border-color .15s ease, color .15s ease;
+  }
+  .switch:hover { border-color: var(--border-strong); color: var(--text); }
+  .switch input { position: absolute; opacity: 0; pointer-events: none; }
+  .switch .track { width: 32px; height: 18px; border-radius: 999px; background: rgba(255,255,255,.12); position: relative; transition: background .2s ease; flex: 0 0 auto; }
+  .switch .track::after {
+    content: ""; position: absolute; top: 2px; left: 2px; width: 14px; height: 14px; border-radius: 50%;
+    background: #cfd4de; transition: transform .2s cubic-bezier(.3,.7,.4,1.2), background .2s ease;
+  }
+  .switch input:checked + .track { background: var(--accent); }
+  .switch input:checked + .track::after { transform: translateX(14px); background: #fff; }
+  .switch input:disabled + .track { opacity: .4; }
+  .switch.off { opacity: .55; cursor: not-allowed; }
+
+  /* Stats */
+  .stats { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; }
+  .stat {
+    background: var(--surface); border: 1px solid var(--border); border-radius: 15px; padding: 13px 14px; min-width: 0;
+  }
+  .stat .k { color: var(--dim); font-size: 11px; text-transform: uppercase; letter-spacing: .5px; display: flex; align-items: center; gap: 6px; }
+  .stat .v { margin-top: 6px; font-size: 18px; font-weight: 700; font-variant-numeric: tabular-nums; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .stat .v.up { color: #ffb057; }
+  .stat .v.down { color: #7fd4ff; }
+  .arrow { font-size: 12px; }
+
+  /* Subscriptions */
+  .sub-form { display: flex; gap: 8px; padding: 14px 20px 4px; flex-wrap: wrap; }
+  .input {
+    flex: 1 1 200px; min-width: 0; background: var(--surface-2); border: 1px solid var(--border);
+    border-radius: 11px; padding: 10px 12px; font-size: 13px; outline: none;
+    transition: border-color .15s ease, box-shadow .15s ease;
+  }
+  .input::placeholder { color: var(--dim); }
+  .input:focus { border-color: rgba(255, 122, 61, .55); box-shadow: 0 0 0 3px rgba(255,122,61,.12); }
+  .btn {
+    border: 1px solid var(--border-strong); background: rgba(255,255,255,.05); color: var(--text);
+    border-radius: 11px; padding: 9px 14px; font-size: 13px; font-weight: 600; white-space: nowrap;
+    display: inline-flex; align-items: center; gap: 7px; transition: all .15s ease;
+  }
+  .btn:hover:not(:disabled) { background: rgba(255,255,255,.09); transform: translateY(-1px); }
+  .btn:active:not(:disabled) { transform: translateY(0); }
+  .btn:disabled { opacity: .45; cursor: not-allowed; }
+  .btn.primary { background: var(--accent); border-color: transparent; color: #1a0d06; }
+  .btn.primary:hover:not(:disabled) { background: var(--accent-2); }
+  .btn.ghost { background: transparent; border-color: transparent; color: var(--muted); padding: 7px 9px; }
+  .btn.ghost:hover:not(:disabled) { background: rgba(255,255,255,.06); color: var(--text); }
+  .btn.loading { position: relative; color: transparent !important; pointer-events: none; }
+  .btn.loading::after {
+    content: ""; position: absolute; inset: 0; margin: auto; width: 15px; height: 15px; border-radius: 50%;
+    border: 2px solid rgba(255,255,255,.3); border-top-color: #fff; animation: spin .7s linear infinite;
+  }
+  .btn.primary.loading::after { border-color: rgba(0,0,0,.25); border-top-color: #1a0d06; }
+  .sub-list { display: grid; gap: 10px; padding: 12px 20px 20px; }
+  .sub-item { background: var(--surface-2); border: 1px solid var(--border); border-radius: 14px; padding: 13px 14px; }
+  .sub-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 10px; }
+  .sub-head .name { font-weight: 650; font-size: 14px; overflow-wrap: anywhere; }
+  .sub-head .src { color: var(--dim); font-size: 11px; font-family: var(--mono); overflow-wrap: anywhere; margin-top: 2px; }
+  .sub-info { display: flex; flex-wrap: wrap; gap: 6px 12px; margin-top: 9px; color: var(--muted); font-size: 12px; }
+  .sub-info b { color: var(--text); font-weight: 600; }
+  .bar { height: 6px; border-radius: 999px; background: rgba(255,255,255,.08); overflow: hidden; margin-top: 10px; }
+  .bar > i { display: block; height: 100%; border-radius: inherit; background: linear-gradient(90deg, var(--accent), var(--accent-2)); transition: width .4s ease; }
+  .sub-err { margin-top: 8px; color: var(--bad); font-size: 12px; overflow-wrap: anywhere; }
+  .empty { padding: 22px 20px 24px; color: var(--dim); font-size: 13px; text-align: center; }
+
+  /* Servers */
+  .server-tools { display: flex; gap: 8px; padding: 14px 20px 10px; align-items: center; }
+  .server-tools .input { flex: 1 1 auto; }
+  .server-list { display: grid; gap: 8px; padding: 4px 14px 16px; max-height: 520px; overflow-y: auto; scrollbar-width: thin; scrollbar-color: rgba(255,255,255,.15) transparent; }
+  .server {
+    display: flex; align-items: center; gap: 12px; padding: 11px 12px; border-radius: 13px;
+    background: rgba(255,255,255,.025); border: 1px solid transparent; text-align: left; width: 100%;
+    transition: background .15s ease, border-color .15s ease, transform .15s ease;
+  }
+  button.server:hover:not(:disabled) { background: rgba(255,255,255,.055); border-color: var(--border); }
+  button.server:active:not(:disabled) { transform: scale(.995); }
+  .server.active { background: rgba(255, 122, 61, .10); border-color: rgba(255, 122, 61, .38); }
+  .server:disabled { opacity: .5; cursor: not-allowed; }
+  .server .sig {
+    width: 34px; height: 34px; border-radius: 10px; flex: 0 0 auto; display: grid; place-items: center;
+    background: var(--surface-3); border: 1px solid var(--border); font-size: 11px; font-weight: 700; color: var(--muted);
+    text-transform: uppercase; letter-spacing: .3px;
+  }
+  .server.active .sig { background: rgba(255,122,61,.18); color: var(--accent-2); border-color: rgba(255,122,61,.3); }
+  .server .info { flex: 1 1 auto; min-width: 0; }
+  .server .name { font-size: 13.5px; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .server .addr { font-family: var(--mono); font-size: 11px; color: var(--dim); margin-top: 2px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .server .tags { display: flex; gap: 5px; flex-wrap: wrap; margin-top: 5px; }
+  .tag {
+    font-size: 10px; padding: 2px 6px; border-radius: 6px; background: rgba(255,255,255,.06);
+    color: var(--muted); letter-spacing: .2px; white-space: nowrap;
+  }
+  .tag.sec { color: #c9b6ff; background: rgba(160, 130, 255, .12); }
+  .tag.warn { color: var(--warn); background: rgba(255, 200, 87, .10); }
+  .server .lat { flex: 0 0 auto; text-align: right; font-variant-numeric: tabular-nums; font-size: 12px; font-weight: 650; min-width: 52px; }
+  .lat.good { color: var(--ok); }
+  .lat.mid { color: var(--warn); }
+  .lat.bad { color: var(--bad); }
+  .lat.none { color: var(--dim); font-weight: 500; }
+  .server .why { display: block; color: var(--bad); font-weight: 500; font-size: 10.5px; margin-top: 2px; max-width: 150px; white-space: normal; }
+  .auto-row { background: linear-gradient(90deg, rgba(255,122,61,.07), rgba(255,255,255,.02)); border: 1px solid var(--border); }
+  .auto-row .sig { font-size: 15px; }
+  .check { width: 18px; height: 18px; border-radius: 50%; border: 1.5px solid var(--border-strong); display: grid; place-items: center; flex: 0 0 auto; }
+  .server.active .check { border-color: var(--accent); background: var(--accent); }
+  .server.active .check::after { content: ""; width: 7px; height: 7px; border-radius: 50%; background: #1a0d06; }
+
+  footer.foot { margin-top: 22px; display: flex; justify-content: space-between; gap: 12px; flex-wrap: wrap; color: var(--dim); font-size: 12px; padding: 0 4px; }
+  footer.foot code { font-family: var(--mono); color: var(--muted); background: rgba(255,255,255,.05); padding: 2px 6px; border-radius: 6px; }
+
+  /* Toasts */
+  .toasts { position: fixed; right: 18px; bottom: 18px; display: grid; gap: 8px; z-index: 50; max-width: min(420px, calc(100vw - 36px)); }
+  .toast {
+    background: #1f232c; border: 1px solid var(--border-strong); border-radius: 12px; padding: 11px 14px;
+    font-size: 13px; box-shadow: 0 14px 40px rgba(0,0,0,.45); animation: toastIn .25s cubic-bezier(.2,.8,.3,1.1);
+    overflow-wrap: anywhere;
+  }
+  .toast.err { border-color: rgba(255, 100, 100, .45); }
+  .toast.ok { border-color: rgba(70, 214, 139, .4); }
+  .toast.out { opacity: 0; transform: translateY(6px); transition: all .25s ease; }
+  @keyframes toastIn { from { opacity: 0; transform: translateY(10px) scale(.97); } }
+
+  @media (max-width: 960px) {
+    .layout { grid-template-columns: minmax(0, 1fr); }
+  }
+  @media (max-width: 620px) {
+    .shell { padding: 14px 12px 36px; }
+    .hero-main { flex-wrap: wrap; }
+    .power { width: 100%; }
+    .hero-meta { grid-template-columns: 1fr; }
+    .stats { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .brand small { display: none; }
+    header.top { padding-bottom: 14px; }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    *, *::before, *::after { animation-duration: .001s !important; transition-duration: .001s !important; }
+  }
+</style>
+</head>
+<body>
+<div class="shell">
+  <header class="top">
+    <div class="brand">
+      <div class="logo" aria-hidden="true">
+        <svg width="24" height="24" viewBox="0 0 24 24" fill="none">
+          <path d="M4 19V11a8 8 0 0 1 16 0v8" stroke="#1a0d06" stroke-width="2.2" stroke-linecap="round"/>
+          <path d="M8.5 19v-7.5a3.5 3.5 0 0 1 7 0V19" stroke="#1a0d06" stroke-width="2.2" stroke-linecap="round" opacity=".62"/>
+          <circle cx="12" cy="19" r="1.8" fill="#1a0d06"/>
+        </svg>
+      </div>
+      <div>
+        <h1>RustonTun</h1>
+        <small>RustonOS · ядро туннелей на Rust</small>
+      </div>
+    </div>
+    <div class="top-meta">
+      <span class="pill" id="pillState"><span class="dot" id="stateDot"></span><span id="stateLabel">не подключено</span></span>
+      <span class="pill">аптайм <b id="uptime">—</b></span>
+      <span class="pill">v<b id="version">0.1.0</b></span>
+    </div>
+  </header>
+
+  <main class="layout">
+    <section class="col">
+      <div class="card">
+        <div class="hero">
+          <div class="hero-main">
+            <div class="orb"><div class="orb-core">
+              <svg width="20" height="20" viewBox="0 0 24 24" fill="none"><path d="M12 3v10m0 0 4-4m-4 4-4-4" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" id="orbIcon"/></svg>
+            </div></div>
+            <div class="status-text">
+              <div class="state" id="heroTitle">Туннель выключен</div>
+              <div class="sub" id="heroSub">Добавьте подписку или ссылку, чтобы начать</div>
+            </div>
+            <button class="power" id="powerBtn" disabled>Подключиться</button>
+          </div>
+          <div class="hero-meta">
+            <div class="meta-box">
+              <div class="k">Внешний IP</div>
+              <div class="ip-row">
+                <div class="v mono" id="externalIp">—</div>
+                <button class="icon-btn" id="checkIpBtn" title="Проверить внешний IP через туннель">
+                  <svg width="14" height="14" viewBox="0 0 24 24" fill="none"><path d="M20 12a8 8 0 1 1-2.34-5.66M20 4v5h-5" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+                </button>
+              </div>
+            </div>
+            <div class="meta-box">
+              <div class="k">Локальный прокси (SOCKS5 + HTTP)</div>
+              <div class="ip-row">
+                <div class="v mono" id="localListen">127.0.0.1:1080</div>
+                <button class="icon-btn" id="copyProxyBtn" title="Скопировать адрес прокси">
+                  <svg width="14" height="14" viewBox="0 0 24 24" fill="none"><rect x="9" y="9" width="11" height="11" rx="2.5" stroke="currentColor" stroke-width="2"/><path d="M5 15V6.5A2.5 2.5 0 0 1 7.5 4H15" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
+                </button>
+              </div>
+            </div>
+          </div>
+          <div class="toggles">
+            <label class="switch" id="sysProxyWrap" title="Прописать HTTP-прокси в настройках Windows">
+              <input type="checkbox" id="sysProxyToggle">
+              <span class="track"></span>
+              <span>Системный прокси Windows</span>
+            </label>
+            <span class="hint" id="sysProxyHint" style="align-self:center"></span>
+          </div>
+        </div>
+      </div>
+
+      <div class="stats">
+        <div class="stat"><div class="k"><span class="arrow">↓</span> Загрузка</div><div class="v down" id="statDown">0 Б</div></div>
+        <div class="stat"><div class="k"><span class="arrow">↑</span> Отдача</div><div class="v up" id="statUp">0 Б</div></div>
+        <div class="stat"><div class="k">Активных</div><div class="v" id="statActive">0</div></div>
+        <div class="stat"><div class="k">Всего связей</div><div class="v" id="statTotal">0</div></div>
+      </div>
+
+      <div class="card">
+        <div class="card-title">
+          <h2>Подписки и ссылки</h2>
+          <div style="display:flex;gap:4px">
+            <button class="btn ghost" id="pingBtn" title="Измерить задержку всех серверов">⚡ Пинг</button>
+            <button class="btn ghost" id="refreshBtn" title="Обновить подписки">↻ Обновить</button>
+          </div>
+        </div>
+        <form class="sub-form" id="subForm">
+          <input class="input" id="subInput" placeholder="https://… ссылка на подписку, файл или servers.txt" autocomplete="off" spellcheck="false">
+          <button class="btn primary" id="subAddBtn" type="submit">Импорт</button>
+        </form>
+        <div id="subList"></div>
+      </div>
+    </section>
+
+    <section class="col">
+      <div class="card">
+        <div class="card-title">
+          <h2>Серверы</h2>
+          <span class="hint" id="serverCount"></span>
+        </div>
+        <div class="server-tools">
+          <input class="input" id="searchInput" placeholder="Поиск по названию, адресу, протоколу…" autocomplete="off" spellcheck="false">
+        </div>
+        <div class="server-list" id="serverList"></div>
+      </div>
+    </section>
+  </main>
+
+  <footer class="foot">
+    <span>Прокси: <code id="footProxy">127.0.0.1:1080</code> · режим: <code id="footMode">rule</code></span>
+    <span>RustonTun · часть экосистемы RustonOS</span>
+  </footer>
+</div>
+<div class="toasts" id="toasts"></div>
+
+<script>
+(() => {
+  const params = new URLSearchParams(location.search);
+  const API = (params.get('api') || '').replace(/\/$/, '');
+  const $ = (id) => document.getElementById(id);
+  let state = null;
+  let busy = { power: false, ping: false, refresh: false, sub: false, check: false };
+
+  const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+
+  function toast(msg, kind = '') {
+    const el = document.createElement('div');
+    el.className = 'toast ' + kind;
+    el.textContent = msg;
+    $('toasts').appendChild(el);
+    setTimeout(() => { el.classList.add('out'); setTimeout(() => el.remove(), 300); }, 3600);
+  }
+
+  async function call(path, body, method = 'POST') {
+    const res = await fetch(API + path, {
+      method,
+      headers: body !== undefined ? { 'Content-Type': 'application/json' } : undefined,
+      body: body !== undefined ? JSON.stringify(body) : (method === 'POST' ? '{}' : undefined),
+    });
+    const text = await res.text();
+    let data;
+    try { data = JSON.parse(text); } catch { throw new Error('Некорректный ответ API: ' + text.slice(0, 120)); }
+    if (!res.ok) throw new Error(data.error || ('HTTP ' + res.status));
+    return data;
+  }
+
+  function fmtBytes(n) {
+    n = Number(n) || 0;
+    if (n < 1024) return n + ' Б';
+    const units = ['КБ', 'МБ', 'ГБ', 'ТБ'];
+    let i = -1;
+    do { n /= 1024; i++; } while (n >= 1024 && i < units.length - 1);
+    return n.toFixed(n >= 100 ? 0 : n >= 10 ? 1 : 2) + ' ' + units[i];
+  }
+  function fmtUptime(sec) {
+    sec = Math.max(0, Number(sec) || 0);
+    const h = Math.floor(sec / 3600), m = Math.floor((sec % 3600) / 60), s = sec % 60;
+    if (h > 0) return h + ' ч ' + m + ' мин';
+    if (m > 0) return m + ' мин ' + s + ' с';
+    return s + ' с';
+  }
+  function fmtDate(unix) {
+    if (!unix) return '';
+    const d = new Date(unix * 1000);
+    return d.toLocaleDateString('ru-RU', { day: '2-digit', month: '2-digit', year: 'numeric' });
+  }
+  function shortText(s, n = 52) {
+    s = String(s || '');
+    return s.length > n ? s.slice(0, n - 1) + '…' : s;
+  }
+
+  function statusKind(lat, err) {
+    if (err) return 'bad';
+    if (lat == null) return 'none';
+    if (lat < 120) return 'good';
+    if (lat < 400) return 'mid';
+    return 'bad';
+  }
+
+  function render(s) {
+    state = s;
+    document.body.classList.toggle('connected', !!s.connected);
+    $('stateDot').classList.toggle('on', !!s.connected);
+    $('stateLabel').textContent = s.connected ? 'защищено' : 'не подключено';
+    $('uptime').textContent = fmtUptime(s.uptime_secs);
+    $('version').textContent = s.version;
+
+    const supported = s.servers.filter(x => x.supported);
+    const eff = s.servers.find(x => x.name === s.effective);
+    $('heroTitle').textContent = s.connected ? 'Туннель активен' : 'Туннель выключен';
+    if (s.connected && eff) {
+      $('heroSub').innerHTML = '<b>' + esc(eff.name) + '</b> · ' + esc(eff.protocol_label) + ' · ' + esc(eff.endpoint);
+    } else if (s.connected) {
+      $('heroSub').textContent = 'Сервер не выбран';
+    } else if (supported.length > 0) {
+      $('heroSub').textContent = 'Готово к подключению · доступно серверов: ' + supported.length;
+    } else if (s.servers.length > 0) {
+      $('heroSub').textContent = 'В списке нет поддерживаемых серверов';
+    } else {
+      $('heroSub').textContent = 'Добавьте подписку или ссылку, чтобы начать';
+    }
+    $('orbIcon').setAttribute('stroke', s.connected ? '#1a0d06' : '#98a0ae');
+
+    const power = $('powerBtn');
+    power.disabled = busy.power || (!s.connected && supported.length === 0);
+    power.textContent = s.connected ? 'Отключиться' : 'Подключиться';
+    power.classList.toggle('busy', busy.power);
+
+    $('externalIp').textContent = s.external_ip || '—';
+    $('checkIpBtn').disabled = busy.check || !s.connected;
+    $('checkIpBtn').classList.toggle('spin', busy.check);
+    $('localListen').textContent = s.local_listen;
+    $('footProxy').textContent = s.local_listen;
+    $('footMode').textContent = s.mode;
+
+    $('statDown').textContent = fmtBytes(s.traffic.down);
+    $('statUp').textContent = fmtBytes(s.traffic.up);
+    $('statActive').textContent = s.traffic.active;
+    $('statTotal').textContent = s.traffic.total;
+
+    const sysToggle = $('sysProxyToggle');
+    sysToggle.checked = !!(s.system_proxy.active || (s.connected && s.system_proxy.configured && s.system_proxy.supported));
+    sysToggle.disabled = !s.system_proxy.supported || busy.sysProxy || !s.connected;
+    $('sysProxyWrap').classList.toggle('off', sysToggle.disabled);
+    $('sysProxyHint').textContent = !s.system_proxy.supported
+      ? 'доступно только в Windows'
+      : (!s.connected ? 'включится вместе с туннелем' : (s.system_proxy.active ? 'трафик браузеров идёт через туннель' : 'выключен'));
+
+    $('pingBtn').classList.toggle('loading', busy.ping);
+    $('pingBtn').disabled = busy.ping || s.servers.length === 0;
+    $('refreshBtn').classList.toggle('loading', busy.refresh);
+    $('refreshBtn').disabled = busy.refresh;
+    $('subAddBtn').classList.toggle('loading', busy.sub);
+    $('subAddBtn').disabled = busy.sub;
+    $('serverCount').textContent = supported.length + ' из ' + s.servers.length + ' поддерживаются';
+
+    renderSubs(s);
+    renderServers(s);
+  }
+
+  function renderSubs(s) {
+    const box = $('subList');
+    if (!s.subscriptions || s.subscriptions.length === 0) {
+      box.innerHTML = '<div class="empty">Подписок пока нет. Вставьте ссылку на подписку (Happ, Hiddify, Marzban, 3x-ui…) или путь к файлу со ссылками.</div>';
+      return;
+    }
+    box.innerHTML = s.subscriptions.map(sub => {
+      const used = (sub.upload || 0) + (sub.download || 0);
+      const total = sub.total || 0;
+      const pct = total > 0 ? Math.min(100, Math.round(used / total * 100)) : 0;
+      const parts = [];
+      parts.push('<span>серверов: <b>' + esc(sub.server_count) + '</b></span>');
+      if (total > 0) parts.push('<span>трафик: <b>' + fmtBytes(used) + '</b> / ' + fmtBytes(total) + '</span>');
+      else if (used > 0) parts.push('<span>трафик: <b>' + fmtBytes(used) + '</b></span>');
+      if (sub.expire) parts.push('<span>до <b>' + fmtDate(sub.expire) + '</b></span>');
+      if (sub.updated_at) parts.push('<span>обновлено ' + new Date(sub.updated_at * 1000).toLocaleTimeString('ru-RU', { hour: '2-digit', minute: '2-digit' }) + '</span>');
+      const errs = [];
+      if (sub.error) errs.push(sub.error);
+      (sub.errors || []).slice(0, 3).forEach(e => errs.push(e));
+      return '<div class="sub-item">' +
+        '<div class="sub-head"><div><div class="name">' + esc(sub.title) + '</div><div class="src">' + esc(shortText(sub.source, 70)) + '</div></div>' +
+        '<button class="btn ghost sub-del" data-src="' + esc(sub.source) + '" title="Удалить подписку">✕</button></div>' +
+        '<div class="sub-info">' + parts.join('') + '</div>' +
+        (total > 0 ? '<div class="bar"><i style="width:' + pct + '%"></i></div>' : '') +
+        (errs.length ? '<div class="sub-err">' + esc(errs.join(' · ')) + '</div>' : '') +
+        '</div>';
+    }).join('');
+    box.querySelectorAll('.sub-del').forEach(btn => btn.addEventListener('click', async () => {
+      const src = btn.getAttribute('data-src');
+      if (!confirm('Удалить подписку «' + shortText(src, 50) + '»?')) return;
+      try {
+        withBusy('refresh', async () => {
+          const st = await call('/api/subscriptions/remove', { url: src });
+          render(st);
+        });
+      } catch (e) { toast(e.message, 'err'); }
+    }));
+  }
+
+  function renderServers(s) {
+    const box = $('serverList');
+    const q = ($('searchInput').value || '').trim().toLowerCase();
+    const items = s.servers.map((srv, idx) => ({ srv, idx }));
+    const filtered = q ? items.filter(({ srv }) =>
+      [srv.name, srv.endpoint, srv.protocol_label, srv.transport, srv.security, srv.group_title || '']
+        .join(' ').toLowerCase().includes(q)) : items;
+
+    let html = '';
+    const autoActive = !!s.auto;
+    html += '<button class="server auto-row' + (autoActive ? ' active' : '') + '" id="autoRow" type="button">' +
+      '<div class="sig">⚡</div>' +
+      '<div class="info"><div class="name">Автовыбор</div><div class="addr">самый быстрый сервер по результатам пинга</div></div>' +
+      '<div class="check"></div></button>';
+
+    if (filtered.length === 0) {
+      html += '<div class="empty">' + (s.servers.length === 0 ? 'Серверов пока нет — импортируйте подписку.' : 'Ничего не найдено.') + '</div>';
+    }
+    for (const { srv } of filtered) {
+      const active = (!s.auto && s.selected === srv.name) || (s.auto && s.effective === srv.name);
+      const kind = statusKind(srv.latency_ms, srv.error);
+      const latText = !srv.supported ? '—' : (srv.latency_ms != null ? srv.latency_ms + ' мс' : (srv.error ? 'ошибка' : '—'));
+      const sig = srv.protocol.slice(0, 2).toUpperCase();
+      const tags = [
+        '<span class="tag">' + esc(srv.protocol_label) + '</span>',
+        srv.transport !== 'tcp' ? '<span class="tag">' + esc(srv.transport) + '</span>' : '',
+        srv.security !== 'none' ? '<span class="tag sec">' + esc(srv.security) + '</span>' : '',
+        srv.group_title ? '<span class="tag">' + esc(shortText(srv.group_title, 22)) + '</span>' : '',
+        !srv.supported ? '<span class="tag warn">не поддерживается</span>' : '',
+      ].join('');
+      const title = srv.unsupported_reason || srv.error || '';
+      html += '<button class="server' + (active ? ' active' : '') + '" type="button" data-name="' + esc(srv.name) + '"' +
+        (srv.supported ? '' : ' disabled') + ' title="' + esc(title) + '">' +
+        '<div class="sig">' + esc(sig) + '</div>' +
+        '<div class="info"><div class="name">' + esc(srv.name) + '</div>' +
+        '<div class="addr">' + esc(srv.endpoint) + '</div>' +
+        '<div class="tags">' + tags + '</div></div>' +
+        '<div class="lat ' + kind + '">' + esc(latText) +
+        (!srv.supported && srv.unsupported_reason ? '<span class="why">' + esc(srv.unsupported_reason) + '</span>' : '') +
+        '</div></button>';
+    }
+    box.innerHTML = html;
+
+    $('autoRow').addEventListener('click', async () => {
+      try {
+        const st = await call('/api/select', { name: null });
+        render(st);
+        toast('Включён автовыбор сервера', 'ok');
+      } catch (e) { toast(e.message, 'err'); }
+    });
+    box.querySelectorAll('button.server[data-name]').forEach(btn => btn.addEventListener('click', async () => {
+      const name = btn.getAttribute('data-name');
+      try {
+        const st = await call('/api/select', { name });
+        render(st);
+        $('externalIp').textContent = '—';
+        toast(st.connected ? 'Сервер переключён: ' + name : 'Выбран сервер: ' + name, 'ok');
+      } catch (e) { toast(e.message, 'err'); }
+    }));
+  }
+
+  async function withBusy(key, fn) {
+    busy[key] = true;
+    if (state) render(state);
+    try { await fn(); }
+    finally {
+      busy[key] = false;
+      if (state) render(state);
+    }
+  }
+
+  $('powerBtn').addEventListener('click', () => withBusy('power', async () => {
+    try {
+      const st = state.connected
+        ? await call('/api/disconnect', {})
+        : await call('/api/connect', { system_proxy: $('sysProxyToggle').checked });
+      render(st);
+      if (st.last_error) toast(st.last_error, 'err');
+      else toast(st.connected ? 'Подключено' : 'Отключено', st.connected ? 'ok' : '');
+    } catch (e) { toast(e.message, 'err'); }
+  }));
+
+  $('sysProxyToggle').addEventListener('change', async (ev) => {
+    const want = ev.target.checked;
+    busy.sysProxy = true;
+    if (state) render(state);
+    try {
+      const st = await call('/api/system_proxy', { enabled: want });
+      render(st);
+      if (st.last_error) toast(st.last_error, 'err');
+      else toast(want ? 'Системный прокси включён' : 'Системный прокси выключен', 'ok');
+    } catch (e) { toast(e.message, 'err'); }
+    finally { busy.sysProxy = false; if (state) render(state); }
+  });
+
+  $('copyProxyBtn').addEventListener('click', async () => {
+    try {
+      await navigator.clipboard.writeText(state ? state.local_listen : '127.0.0.1:1080');
+      toast('Адрес прокси скопирован', 'ok');
+    } catch { toast('Не удалось скопировать адрес', 'err'); }
+  });
+
+  $('checkIpBtn').addEventListener('click', () => withBusy('check', async () => {
+    busy.check = true;
+    try {
+      const st = await call('/api/check', {});
+      render(st);
+      if (st.last_error) toast(st.last_error, 'err');
+      else if (st.external_ip) toast('Внешний IP: ' + st.external_ip, 'ok');
+    } catch (e) { toast(e.message, 'err'); }
+    finally { busy.check = false; }
+  }));
+
+  $('subForm').addEventListener('submit', (ev) => {
+    ev.preventDefault();
+    const url = $('subInput').value.trim();
+    if (!url) return;
+    withBusy('sub', async () => {
+      try {
+        const st = await call('/api/subscriptions', { url });
+        $('subInput').value = '';
+        render(st);
+        const added = st.servers.filter(x => x.supported).length;
+        toast('Подписка обработана · серверов: ' + st.servers.length + ' (поддерживается ' + added + ')', 'ok');
+      } catch (e) { toast(e.message, 'err'); }
+    });
+  });
+
+  $('pingBtn').addEventListener('click', () => withBusy('ping', async () => {
+    try {
+      const st = await call('/api/ping', {});
+      render(st);
+      toast('Пинг завершён', 'ok');
+    } catch (e) { toast(e.message, 'err'); }
+  }));
+
+  $('refreshBtn').addEventListener('click', () => withBusy('refresh', async () => {
+    try {
+      const st = await call('/api/refresh', {});
+      render(st);
+      toast('Подписки обновлены', 'ok');
+    } catch (e) { toast(e.message, 'err'); }
+  }));
+
+  $('searchInput').addEventListener('input', () => { if (state) renderServers(state); });
+
+  async function poll() {
+    try {
+      const st = await call('/api/state', undefined, 'GET');
+      // Don't override optimistic busy states' visuals; render() re-applies busy flags.
+      if (!state || !busy.power) render(st);
+      else { const keep = state; state = st; render(st); }
+    } catch (e) {
+      $('stateLabel').textContent = 'API недоступен';
+      $('stateDot').classList.remove('on');
+    }
+  }
+  poll();
+  setInterval(() => { if (!document.hidden) poll(); }, 2000);
+})();
+</script>
+</body>
+</html>

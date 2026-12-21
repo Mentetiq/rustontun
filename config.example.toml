@@ -1,0 +1,66 @@
+# RustonTun — пример конфигурации клиента (rtun)
+# Скопируйте в rustonos-tunnel.toml или config.toml и отредактируйте.
+
+# Локальный SOCKS5 + HTTP прокси (один порт для обоих протоколов)
+listen = "127.0.0.1:1080"
+
+# Веб-панель и REST API. Укажите "off", чтобы отключить.
+api = "127.0.0.1:9090"
+
+# Предпочитаемый сервер по имени. Пусто — автоматически выбирать самый быстрый.
+server = ""
+auto = true
+
+# Включать системный прокси Windows вместе с туннелем (--system-proxy тоже работает).
+system_proxy = false
+
+# rule — по правилам ниже; global — всё в туннель; direct — всё напрямую.
+mode = "rule"
+
+# Подписки: HTTPS/HTTP URL, file:// или обычный путь к файлу.
+# Поддерживаются форматы Happ/Hiddify/v2rayN (base64 или plain-список ссылок).
+subscriptions = [
+  # "https://provider.example/sub/TOKEN",
+  # "servers.txt",
+]
+
+# Отдельные ссылки: vless://, trojan://, ss://, vmess://, hysteria2:// / hy2://
+links = [
+  # "vless://UUID@HOST:443?encryption=none&security=tls&sni=HOST&type=tcp#Мой сервер",
+  # "trojan://PASSWORD@HOST:443?security=tls&sni=HOST#Trojan",
+  # "ss://BASE64(method:password)@HOST:8388#Shadowsocks",
+]
+
+# Правила маршрутизации (проверяются сверху вниз):
+#   DOMAIN,example.com,DIRECT | DOMAIN-SUFFIX,example.com,DIRECT | DOMAIN-KEYWORD,ads,BLOCK
+#   IP-CIDR,10.0.0.0/8,DIRECT | DST-PORT,25,BLOCK | MATCH,PROXY
+# Локальные и приватные адреса (localhost, 127/8, 10/8, 172.16/12, 192.168/16…) всегда идут
+# напрямую, если только правило выше явно не отправит их в PROXY.
+rules = [
+  # "DOMAIN-SUFFIX,ru,DIRECT",
+  # "IP-CIDR,10.0.0.0/8,DIRECT",
+  "MATCH,PROXY",
+]
+
+# URL для определения внешнего IP через туннель.
+check_url = "http://api.ipify.org"
+
+# Куда «пинговать» серверы через туннель (host:port).
+probe_target = "cp.cloudflare.com:80"
+
+# Таймаут подключения, секунд.
+timeout_secs = 10
+
+# User-Agent при загрузке подписок. Панели Remnawave/Happ отдают реальные
+# конфиги только «известным» клиентам, поэтому по умолчанию совместимый префикс.
+user_agent = "Happ/4.6.1 RustonTun/0.1"
+
+# Идентификатор устройства для HWID-подписок (x-hwid); пусто — не отправлять.
+# GUI сам создаёт и хранит стабильный device_id. Формат: 10–64 символа [A-Za-z0-9=-].
+# hwid = ""
+# device_os = "Windows"
+# device_ver = "10"
+# device_model = "PC"
+
+# Файл кэша серверов и подписок (по умолчанию рядом с конфигом).
+# cache_file = "rustonos-tunnel.cache.json"
