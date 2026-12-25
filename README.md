@@ -2,9 +2,6 @@
   <img src="assets/banner.png" alt="RustonTun — glass banner" width="100%" />
 </div>
 
-<p align="center">
-  <strong>English</strong> · <a href="README.ru.md">Русский</a>
-</p>
 
 <p align="center">
   <img src="https://readme-typing-svg.demolab.com?font=Inter&weight=600&size=19&pause=1400&color=FFA476&center=true&vCenter=true&width=760&lines=Pure-Rust%20tunnel%20client%20and%20server.;VLESS%20REALITY%2C%20Vision%2C%20Hysteria2%2C%20Trojan%2C%20Shadowsocks.;One%20exe.%20WebView2%20UI.%2018%20languages.;One%20tunnel%2C%20visible%20results." alt="Typing SVG" />
